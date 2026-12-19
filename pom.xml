@@ -53,7 +53,7 @@
 
         <!-- other properties -->
         <java-design-util.version>1.10.2</java-design-util.version>
-        <heylogs.version>0.19.1</heylogs.version>
+        <heylogs.version>0.20.0</heylogs.version>
     </properties>
 
     <dependencyManagement>
