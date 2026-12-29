@@ -1,24 +1,22 @@
 package internal.nbbrd.service.provider;
 
+import static java.util.stream.Collectors.groupingBy;
+
 import com.squareup.javapoet.*;
 import internal.nbbrd.service.ProcessorTool;
 import internal.nbbrd.service.ProcessorUtil;
-import nbbrd.service.ServiceDefinition;
-
+import java.io.IOException;
+import java.util.*;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.*;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Types;
-import java.io.IOException;
-import java.util.*;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-
-import static java.util.stream.Collectors.groupingBy;
-
+import nbbrd.service.ServiceDefinition;
 
 final class ServiceProviderGenerator extends ProcessorTool {
 
@@ -35,12 +33,10 @@ final class ServiceProviderGenerator extends ProcessorTool {
         List<ProviderRef> enumDelegateRefs = generateEnumDelegates(annotationRefs, batchRefs);
 
         // Filter out enum providers that have batch providers or enum delegates generated
-        Set<TypeElement> enumsWithBatchProviders = batchRefs.stream()
-                .map(BatchProviderRef::getEnumProvider)
-                .collect(Collectors.toSet());
-        Set<TypeElement> enumsWithDelegates = enumDelegateRefs.stream()
-                .map(ProviderRef::getProvider)
-                .collect(Collectors.toSet());
+        Set<TypeElement> enumsWithBatchProviders =
+                batchRefs.stream().map(BatchProviderRef::getEnumProvider).collect(Collectors.toSet());
+        Set<TypeElement> enumsWithDelegates =
+                enumDelegateRefs.stream().map(ProviderRef::getProvider).collect(Collectors.toSet());
 
         List<ProviderRef> refsToRegister = annotationRefs.stream()
                 .filter(ref -> !enumsWithBatchProviders.contains(ref.getProvider()))
@@ -52,29 +48,48 @@ final class ServiceProviderGenerator extends ProcessorTool {
 
         // Register in SPI files
         ClassPathRegistry classPath = new ClassPathRegistry(getEnv());
-        registerClassPath(refsToRegister, classPath);
-        registerBatchProviders(batchRegistrations, classPath);
-    }
-
-    private void registerClassPath(List<ProviderRef> annotationRefs, ClassPathRegistry classPath) throws IOException {
-        for (Map.Entry<TypeElement, List<ProviderRef>> x : getRefByService(annotationRefs).entrySet()) {
-            registerClassPath(x.getKey(), x.getValue(), classPath);
+        Map<TypeElement, List<ProviderConfigurationFileLine>> linesByService = new LinkedHashMap<>();
+        registerClassPath(refsToRegister, classPath, linesByService);
+        registerBatchProviders(batchRegistrations, classPath, linesByService);
+        for (Map.Entry<TypeElement, List<ProviderConfigurationFileLine>> entry : linesByService.entrySet()) {
+            classPath.writeLinesByService(entry.getValue(), entry.getKey());
         }
     }
 
-    private void registerClassPath(TypeElement service, List<ProviderRef> refs, ClassPathRegistry classPath) throws IOException {
+    private void registerClassPath(
+            List<ProviderRef> annotationRefs,
+            ClassPathRegistry classPath,
+            Map<TypeElement, List<ProviderConfigurationFileLine>> linesByService)
+            throws IOException {
+        for (Map.Entry<TypeElement, List<ProviderRef>> x :
+                getRefByService(annotationRefs).entrySet()) {
+            registerClassPath(x.getKey(), x.getValue(), classPath, linesByService);
+        }
+    }
+
+    private void registerClassPath(
+            TypeElement service,
+            List<ProviderRef> refs,
+            ClassPathRegistry classPath,
+            Map<TypeElement, List<ProviderConfigurationFileLine>> linesByService)
+            throws IOException {
         List<ProviderRef> providerRefs = generateDelegates(refs);
         providerRefs.sort(BY_PROVIDER_NAME);
 
-        List<ProviderConfigurationFileLine> oldLines = classPath.readLinesByService(service);
-        List<ProviderConfigurationFileLine> newLines = classPath.formatAll(service, providerRefs);
+        addLines(service, classPath.formatAll(service, providerRefs), classPath, linesByService);
+    }
 
-        // Filter out duplicates - only add new lines that aren't already in oldLines
-        List<ProviderConfigurationFileLine> linesToAdd = newLines.stream()
-                .filter(newLine -> !oldLines.contains(newLine))
-                .collect(Collectors.toList());
-
-        classPath.writeLinesByService(concat(oldLines, linesToAdd), service);
+    private void addLines(
+            TypeElement service,
+            List<ProviderConfigurationFileLine> newLines,
+            ClassPathRegistry classPath,
+            Map<TypeElement, List<ProviderConfigurationFileLine>> linesByService)
+            throws IOException {
+        if (!linesByService.containsKey(service)) {
+            linesByService.put(service, new ArrayList<>(classPath.readLinesByService(service)));
+        }
+        List<ProviderConfigurationFileLine> lines = linesByService.get(service);
+        newLines.stream().filter(line -> !lines.contains(line)).forEach(lines::add);
     }
 
     private List<ProviderRef> generateDelegates(List<ProviderRef> refs) {
@@ -84,7 +99,8 @@ final class ServiceProviderGenerator extends ProcessorTool {
                 // Generate delegate wrapper for static field/method
                 Element source = ref.getDelegateSource().get();
                 String generatedClassName = generateDelegateWrapper(ref, source);
-                result.add(new ProviderRef(ref.getService(), ref.getProvider(), Optional.empty(), Optional.of(generatedClassName)));
+                result.add(new ProviderRef(
+                        ref.getService(), ref.getProvider(), Optional.empty(), Optional.of(generatedClassName)));
             } else {
                 result.add(ref);
             }
@@ -97,19 +113,21 @@ final class ServiceProviderGenerator extends ProcessorTool {
         String delegateClassName = ref.getProvider().getSimpleName() + "_" + source.getSimpleName() + "Delegate";
 
         // Get all methods from the service interface
-        List<ExecutableElement> methods = ElementFilter.methodsIn(
-                getEnv().getElementUtils().getAllMembers(ref.getService()))
-                .stream()
-                .filter(m -> !m.getModifiers().contains(Modifier.FINAL))
-                .filter(m -> !m.getModifiers().contains(Modifier.NATIVE))
-                .filter(m -> !m.getModifiers().contains(Modifier.STATIC))
-                .collect(Collectors.toList());
+        List<ExecutableElement> methods =
+                ElementFilter.methodsIn(getEnv().getElementUtils().getAllMembers(ref.getService())).stream()
+                        .filter(m -> !m.getModifiers().contains(Modifier.FINAL))
+                        .filter(m -> !m.getModifiers().contains(Modifier.NATIVE))
+                        .filter(m -> !m.getModifiers().contains(Modifier.STATIC))
+                        .collect(Collectors.toList());
 
         // Generate delegate wrapper with custom name and constructor
         TypeSpec delegateSpec = buildDelegateClass(serviceName, delegateClassName, methods, ref.getProvider(), source);
 
         // Write the file
-        String packageName = getEnv().getElementUtils().getPackageOf(ref.getProvider()).getQualifiedName().toString();
+        String packageName = getEnv().getElementUtils()
+                .getPackageOf(ref.getProvider())
+                .getQualifiedName()
+                .toString();
         JavaFile javaFile = JavaFile.builder(packageName, delegateSpec).build();
         ProcessorUtil.write(getEnv(), javaFile);
 
@@ -117,28 +135,37 @@ final class ServiceProviderGenerator extends ProcessorTool {
         return packageName.isEmpty() ? delegateClassName : packageName + "." + delegateClassName;
     }
 
-    private TypeSpec buildDelegateClass(ClassName serviceType, String className, List<ExecutableElement> methods,
-                                        TypeElement provider, Element source) {
-        FieldSpec delegateField = FieldSpec
-                .builder(serviceType, "delegate", Modifier.PRIVATE, Modifier.FINAL)
+    private TypeSpec buildDelegateClass(
+            ClassName serviceType,
+            String className,
+            List<ExecutableElement> methods,
+            TypeElement provider,
+            Element source) {
+        FieldSpec delegateField = FieldSpec.builder(serviceType, "delegate", Modifier.PRIVATE, Modifier.FINAL)
                 .build();
 
-        MethodSpec constructor = MethodSpec
-                .constructorBuilder()
+        MethodSpec constructor = MethodSpec.constructorBuilder()
                 .addModifiers(Modifier.PUBLIC)
                 .addJavadoc("Creates a new delegate instance.\n")
-                .addJavadoc("<p>The delegate wraps {@code $T.$L} which serves as the source for all method calls.</p>\n",
-                        provider, source.getSimpleName())
-                .addStatement("this.$N = $T.$L$L", delegateField, provider, source.getSimpleName(),
+                .addJavadoc(
+                        "<p>The delegate wraps {@code $T.$L} which serves as the source for all method calls.</p>\n",
+                        provider,
+                        source.getSimpleName())
+                .addStatement(
+                        "this.$N = $T.$L$L",
+                        delegateField,
+                        provider,
+                        source.getSimpleName(),
                         source.getKind() == ElementKind.METHOD ? "()" : "")
                 .build();
 
-        TypeSpec.Builder result = TypeSpec
-                .classBuilder(className)
+        TypeSpec.Builder result = TypeSpec.classBuilder(className)
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
                 .addJavadoc("Generated delegate wrapper for {@link $T}.\n", serviceType)
-                .addJavadoc("<p>This class delegates all method calls to {@code $T.$L}.</p>\n",
-                        provider, source.getSimpleName())
+                .addJavadoc(
+                        "<p>This class delegates all method calls to {@code $T.$L}.</p>\n",
+                        provider,
+                        source.getSimpleName())
                 .addJavadoc("<p>Generated by {@code @ServiceProvider} annotation processor.</p>\n")
                 .addSuperinterface(serviceType)
                 .addField(delegateField)
@@ -152,8 +179,7 @@ final class ServiceProviderGenerator extends ProcessorTool {
     private MethodSpec buildDelegateMethod(ExecutableElement method) {
         MethodSpec.Builder builder = MethodSpec.overriding(method);
 
-        String args = method.getParameters()
-                .stream()
+        String args = method.getParameters().stream()
                 .map(p -> p.getSimpleName().toString())
                 .collect(Collectors.joining(", "));
 
@@ -176,47 +202,42 @@ final class ServiceProviderGenerator extends ProcessorTool {
         return result;
     }
 
-    private List<ProviderRef> generateEnumDelegates(List<ProviderRef> annotationRefs, List<BatchProviderRef> batchRefs) {
+    private List<ProviderRef> generateEnumDelegates(
+            List<ProviderRef> annotationRefs, List<BatchProviderRef> batchRefs) {
         // Get enum providers that have batch providers
-        Set<TypeElement> enumsWithBatchProviders = batchRefs.stream()
-                .map(BatchProviderRef::getEnumProvider)
-                .collect(Collectors.toSet());
+        Set<TypeElement> enumsWithBatchProviders =
+                batchRefs.stream().map(BatchProviderRef::getEnumProvider).collect(Collectors.toSet());
 
         List<ProviderRef> result = new ArrayList<>();
-        
+
         for (ProviderRef ref : annotationRefs) {
             // Only process enums that don't have batch providers
-            if (ref.getProvider().getKind() == ElementKind.ENUM 
+            if (ref.getProvider().getKind() == ElementKind.ENUM
                     && !enumsWithBatchProviders.contains(ref.getProvider())) {
-                
+
                 // Get all enum constants
-                List<VariableElement> enumConstants = ElementFilter.fieldsIn(
-                        ref.getProvider().getEnclosedElements())
-                        .stream()
-                        .filter(field -> field.getKind() == ElementKind.ENUM_CONSTANT)
-                        .collect(Collectors.toList());
-                
+                List<VariableElement> enumConstants =
+                        ElementFilter.fieldsIn(ref.getProvider().getEnclosedElements()).stream()
+                                .filter(field -> field.getKind() == ElementKind.ENUM_CONSTANT)
+                                .collect(Collectors.toList());
+
                 // Generate a delegate for each enum constant
                 for (VariableElement enumConstant : enumConstants) {
                     String generatedClassName = generateDelegateWrapper(ref, enumConstant);
                     result.add(new ProviderRef(
-                            ref.getService(), 
-                            ref.getProvider(), 
-                            Optional.empty(), 
-                            Optional.of(generatedClassName)
-                    ));
+                            ref.getService(), ref.getProvider(), Optional.empty(), Optional.of(generatedClassName)));
                 }
             }
         }
-        
+
         return result;
     }
 
-    private List<ProviderRef> filterOutEnumsWithBatchProviders(List<ProviderRef> annotationRefs, List<BatchProviderRef> batchRefs) {
+    private List<ProviderRef> filterOutEnumsWithBatchProviders(
+            List<ProviderRef> annotationRefs, List<BatchProviderRef> batchRefs) {
         // Create a set of enum providers that have batch providers for quick lookup
-        Set<TypeElement> enumsWithBatchProviders = batchRefs.stream()
-                .map(BatchProviderRef::getEnumProvider)
-                .collect(Collectors.toSet());
+        Set<TypeElement> enumsWithBatchProviders =
+                batchRefs.stream().map(BatchProviderRef::getEnumProvider).collect(Collectors.toSet());
 
         // Filter out those enum providers
         return annotationRefs.stream()
@@ -242,14 +263,12 @@ final class ServiceProviderGenerator extends ProcessorTool {
                         ref.getProvider(),
                         ref.getService(),
                         method.getSimpleName().toString(),
-                        method.getReturnType()
-                ));
+                        method.getReturnType()));
     }
 
     private Optional<ExecutableElement> findBatchMethod(TypeElement batchType, TypeElement serviceType) {
         Types types = getEnv().getTypeUtils();
-        return ElementFilter.methodsIn(batchType.getEnclosedElements())
-                .stream()
+        return ElementFilter.methodsIn(batchType.getEnclosedElements()).stream()
                 .filter(method -> method.getModifiers().contains(Modifier.PUBLIC))
                 .filter(method -> !method.getModifiers().contains(Modifier.STATIC))
                 .filter(method -> method.getParameters().isEmpty())
@@ -272,7 +291,10 @@ final class ServiceProviderGenerator extends ProcessorTool {
 
     private String generateBatchProvider(BatchProviderRef ref) {
         TypeSpec batchImpl = buildBatchClass(ref);
-        String packageName = getEnv().getElementUtils().getPackageOf(ref.getEnumProvider()).getQualifiedName().toString();
+        String packageName = getEnv().getElementUtils()
+                .getPackageOf(ref.getEnumProvider())
+                .getQualifiedName()
+                .toString();
         JavaFile javaFile = JavaFile.builder(packageName, batchImpl).build();
         ProcessorUtil.write(getEnv(), javaFile);
 
@@ -282,18 +304,15 @@ final class ServiceProviderGenerator extends ProcessorTool {
                 : packageName + "." + ref.getEnumProvider().getSimpleName() + "BatchProvider";
     }
 
-    private void registerBatchProviders(List<BatchProviderRegistration> registrations, ClassPathRegistry classPath) throws IOException {
+    private void registerBatchProviders(
+            List<BatchProviderRegistration> registrations,
+            ClassPathRegistry classPath,
+            Map<TypeElement, List<ProviderConfigurationFileLine>> linesByService)
+            throws IOException {
         for (BatchProviderRegistration registration : registrations) {
-            List<ProviderConfigurationFileLine> oldLines = classPath.readLinesByService(registration.getBatchService());
-            List<ProviderConfigurationFileLine> newLines = new ArrayList<>();
-            newLines.add(ProviderConfigurationFileLine.ofProviderBinaryName(registration.getProviderClassName()));
-
-            // Filter out duplicates
-            List<ProviderConfigurationFileLine> linesToAdd = newLines.stream()
-                    .filter(newLine -> !oldLines.contains(newLine))
-                    .collect(Collectors.toList());
-
-            classPath.writeLinesByService(concat(oldLines, linesToAdd), registration.getBatchService());
+            ProviderConfigurationFileLine line =
+                    ProviderConfigurationFileLine.ofProviderBinaryName(registration.getProviderClassName());
+            addLines(registration.getBatchService(), Collections.singletonList(line), classPath, linesByService);
         }
     }
 
@@ -319,8 +338,7 @@ final class ServiceProviderGenerator extends ProcessorTool {
     private CodeBlock buildBatchMethodBody(ClassName enumName, BatchProviderRef ref) {
         BatchMethodHelper.ReturnKind kind = BatchMethodHelper.resolve(
                 ref.getBatchMethodReturnType(), ref.getService(),
-                getEnv().getTypeUtils(), getEnv().getElementUtils()
-        );
+                getEnv().getTypeUtils(), getEnv().getElementUtils());
 
         if (kind == BatchMethodHelper.ReturnKind.STREAM) {
             return CodeBlock.of("$T.stream($T.values())", Arrays.class, enumName);
@@ -331,14 +349,15 @@ final class ServiceProviderGenerator extends ProcessorTool {
         }
     }
 
-
     private static Map<TypeElement, List<ProviderRef>> getRefByService(List<ProviderRef> annotationRefs) {
         return annotationRefs.stream().collect(groupingBy(ProviderRef::getService));
     }
 
-    static List<ProviderConfigurationFileLine> concat(List<ProviderConfigurationFileLine> first, List<ProviderConfigurationFileLine> second) {
+    static List<ProviderConfigurationFileLine> concat(
+            List<ProviderConfigurationFileLine> first, List<ProviderConfigurationFileLine> second) {
         return Stream.concat(first.stream(), second.stream()).collect(Collectors.toList());
     }
 
-    private static final Comparator<ProviderRef> BY_PROVIDER_NAME = Comparator.comparing(ref -> ref.getProvider().getQualifiedName().toString());
+    private static final Comparator<ProviderRef> BY_PROVIDER_NAME =
+            Comparator.comparing(ref -> ref.getProvider().getQualifiedName().toString());
 }

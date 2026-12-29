@@ -16,24 +16,6 @@
  */
 package internal.nbbrd.service.provider;
 
-import _test.Compilations;
-import com.google.testing.compile.Compilation;
-import com.google.testing.compile.Compiler;
-import io.toolisticon.cute.CompileTestBuilder;
-import io.toolisticon.cute.CompileTestBuilderApi;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnJre;
-import org.junit.jupiter.api.condition.JRE;
-
-import javax.annotation.processing.Processor;
-import javax.tools.Diagnostic;
-import javax.tools.JavaFileObject;
-import java.net.MalformedURLException;
-import java.net.URL;
-import java.nio.file.Paths;
-import java.util.ServiceLoader;
-
 import static _test.Compilations.*;
 import static com.google.testing.compile.JavaFileObjects.forResource;
 import static com.google.testing.compile.JavaFileObjects.forSourceLines;
@@ -43,6 +25,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.*;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import _test.Compilations;
+import com.google.testing.compile.Compilation;
+import com.google.testing.compile.Compiler;
+import io.toolisticon.cute.CompileTestBuilder;
+import io.toolisticon.cute.CompileTestBuilderApi;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.nio.file.Paths;
+import java.util.ServiceLoader;
+import javax.annotation.processing.Processor;
+import javax.tools.Diagnostic;
+import javax.tools.JavaFileObject;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnJre;
+import org.junit.jupiter.api.condition.JRE;
+
 /**
  * @author Philippe Charles
  */
@@ -50,42 +49,35 @@ public class ServiceProviderProcessorTest {
 
     @Test
     public void testRegistration() {
-        assertThat(ServiceLoader.load(Processor.class))
-                .hasAtLeastOneElementOfType(ServiceProviderProcessor.class);
+        assertThat(ServiceLoader.load(Processor.class)).hasAtLeastOneElementOfType(ServiceProviderProcessor.class);
     }
 
     @Test
     public void testWithoutAnnotation() {
         Compilation compilation = compile(forResource("provider/WithoutAnnotation.java"));
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
     }
 
     @Test
     public void testWithAnnotation() {
         Compilation compilation = compile(forResource("provider/WithAnnotation.java"));
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         assertThat(compilation)
                 .extracting(Compilation::generatedFiles, JAVA_FILE_OBJECTS)
                 .filteredOn(fileNamed("/CLASS_OUTPUT/META-INF/services/provider.WithAnnotation$HelloService"))
                 .singleElement()
                 .extracting(Compilations::contentsAsUtf8StringList, LIST)
-                .containsExactlyInAnyOrder(
-                        "provider.WithAnnotation$Provider1",
-                        "provider.WithAnnotation$Provider2"
-                );
+                .containsExactlyInAnyOrder("provider.WithAnnotation$Provider1", "provider.WithAnnotation$Provider2");
     }
 
     @Test
     public void testWithRepeatedAnnotation() {
         Compilation compilation = compile(forResource("provider/WithRepeatedAnnotation.java"));
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         assertThat(compilation)
                 .extracting(Compilation::generatedFiles, JAVA_FILE_OBJECTS)
@@ -93,9 +85,7 @@ public class ServiceProviderProcessorTest {
                 .singleElement()
                 .extracting(Compilations::contentsAsUtf8StringList, LIST)
                 .containsExactlyInAnyOrder(
-                        "WithRepeatedAnnotation$SimpleProvider",
-                        "WithRepeatedAnnotation$MultiProvider"
-                );
+                        "WithRepeatedAnnotation$SimpleProvider", "WithRepeatedAnnotation$MultiProvider");
 
         assertThat(compilation)
                 .extracting(Compilation::generatedFiles, JAVA_FILE_OBJECTS)
@@ -110,16 +100,16 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/MissingImplementation.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
                 .hasSize(1)
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                .containsOnly(
-                        tuple("Provider 'MissingImplementation.Provider2' doesn't extend nor implement service 'MissingImplementation.HelloService'", file, 14L)
-                );
+                .containsOnly(tuple(
+                        "Provider 'MissingImplementation.Provider2' doesn't extend nor implement service 'MissingImplementation.HelloService'",
+                        file,
+                        14L));
     }
 
     @Test
@@ -127,16 +117,13 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/StaticInnerClass.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
                 .hasSize(1)
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                .containsOnly(
-                        tuple("Provider 'StaticInnerClass.Provider2' must be static inner class", file, 14L)
-                );
+                .containsOnly(tuple("Provider 'StaticInnerClass.Provider2' must be static inner class", file, 14L));
     }
 
     @Test
@@ -144,16 +131,13 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/AbstractClass.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
                 .hasSize(1)
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                .containsOnly(
-                        tuple("Provider 'AbstractClass.Provider2' must not be abstract", file, 14L)
-                );
+                .containsOnly(tuple("Provider 'AbstractClass.Provider2' must not be abstract", file, 14L));
     }
 
     @Test
@@ -161,16 +145,16 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/PublicNoArgumentConstructor.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
                 .hasSize(1)
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                .containsOnly(
-                        tuple("Provider 'PublicNoArgumentConstructor.Provider2' must have a public no-argument constructor", file, 14L)
-                );
+                .containsOnly(tuple(
+                        "Provider 'PublicNoArgumentConstructor.Provider2' must have a public no-argument constructor",
+                        file,
+                        14L));
     }
 
     @Test
@@ -180,8 +164,7 @@ public class ServiceProviderProcessorTest {
 
         // Provider() methods are now valid (they're detected but not fully supported for classpath workaround)
         // However, these classes also have valid private constructors, so they should succeed
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
     }
 
     @Test
@@ -189,17 +172,14 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/StaticNoProviderMethod.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         // Now explicitly rejects non-standard static methods
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
                 .hasSize(1)
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                .containsOnly(
-                        tuple("Static method support not implemented yet", file, 15L)
-                );
+                .containsOnly(tuple("Static method support not implemented yet", file, 15L));
     }
 
     @Test
@@ -209,8 +189,7 @@ public class ServiceProviderProcessorTest {
 
         // Provider() methods are now valid (they're detected but not fully supported for classpath workaround)
         // However, these classes also have valid private constructors, so they should succeed
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
@@ -218,8 +197,7 @@ public class ServiceProviderProcessorTest {
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
                 .containsOnly(
                         tuple("Static method support not implemented yet", file, 15L),
-                        tuple("Static method support not implemented yet", file, 19L)
-                );
+                        tuple("Static method support not implemented yet", file, 19L));
     }
 
     @Test
@@ -227,16 +205,13 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/DuplicatedAnnotation.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
                 .hasSize(1)
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                .containsOnly(
-                        tuple("Duplicated provider: 'DuplicatedAnnotation.Provider1'", file, 11L)
-                );
+                .containsOnly(tuple("Duplicated provider: 'DuplicatedAnnotation.Provider1'", file, 11L));
     }
 
     @Test
@@ -244,18 +219,14 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/WithGenerics.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         assertThat(compilation)
                 .extracting(Compilation::generatedFiles, JAVA_FILE_OBJECTS)
                 .filteredOn(fileNamed("/CLASS_OUTPUT/META-INF/services/WithGenerics$HelloService"))
                 .singleElement()
                 .extracting(Compilations::contentsAsUtf8StringList, LIST)
-                .containsExactlyInAnyOrder(
-                        "WithGenerics$Provider1",
-                        "WithGenerics$Provider2"
-                );
+                .containsExactlyInAnyOrder("WithGenerics$Provider1", "WithGenerics$Provider2");
     }
 
     @Test
@@ -263,8 +234,7 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/InferredService.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         assertThat(compilation)
                 .extracting(Compilation::generatedFiles, JAVA_FILE_OBJECTS)
@@ -279,16 +249,13 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/VoidService.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(failed());
+        assertThat(compilation).has(failed());
 
         assertThat(compilation)
                 .extracting(Compilation::errors, DIAGNOSTICS)
                 .hasSize(1)
                 .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                .containsOnly(
-                        tuple("Cannot infer service from provider ", file, 11L)
-                );
+                .containsOnly(tuple("Cannot infer service from provider ", file, 11L));
     }
 
     @Test
@@ -297,38 +264,38 @@ public class ServiceProviderProcessorTest {
     public void testModuleInfoWithoutAnnotation() {
         Compilation compilation = compile(
                 forResource("provider/WithoutAnnotation.java"),
-                forSourceLines("module-info",
+                forSourceLines(
+                        "module-info",
                         "module xxx {",
                         "  exports provider;",
                         "  provides provider.WithoutAnnotation.HelloService with provider.WithoutAnnotation.Provider1;",
-                        "}"
-                ));
+                        "}"));
 
-        assertThat(compilation)
-                .has(succeededWithoutWarnings());
+        assertThat(compilation).has(succeededWithoutWarnings());
     }
 
     @Test
     @DisabledOnJre(JRE.JAVA_8)
-//    @Disabled("https://github.com/google/compile-testing/issues/335#issuecomment-1269011171")
+    //    @Disabled("https://github.com/google/compile-testing/issues/335#issuecomment-1269011171")
     public void testModuleInfoWithAnnotation() {
         CompileTestBuilder.compilationTest()
                 .addSources(
                         forResource(fixPackageNotVisible()),
                         forResource("provider/WithAnnotation.java"),
-                        forSourceLines("module-info",
+                        forSourceLines(
+                                "module-info",
                                 "module xxx {",
                                 "  exports provider;",
                                 "  provides provider.WithAnnotation.HelloService with provider.WithAnnotation.Provider1;",
-                                "}"
-                        )
-                )
+                                "}"))
                 .addProcessors(ServiceProviderProcessor.class)
                 .compilationShouldSucceed()
                 .expectThatFileObjectExists(
-                        CLASS_OUTPUT, "", "META-INF/services/provider.WithAnnotation$HelloService",
-                        CompileTestBuilderApi.ExpectedFileObjectMatcherKind.TEXT_IGNORE_LINE_ENDINGS, readFromString("provider.WithAnnotation$Provider1\nprovider.WithAnnotation$Provider2")
-                )
+                        CLASS_OUTPUT,
+                        "",
+                        "META-INF/services/provider.WithAnnotation$HelloService",
+                        CompileTestBuilderApi.ExpectedFileObjectMatcherKind.TEXT_IGNORE_LINE_ENDINGS,
+                        readFromString("provider.WithAnnotation$Provider1\nprovider.WithAnnotation$Provider2"))
                 .executeTest();
     }
 
@@ -337,8 +304,7 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/ClassPathOrder.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         assertThat(compilation)
                 .extracting(Compilation::generatedFiles, JAVA_FILE_OBJECTS)
@@ -353,8 +319,7 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/EnumBatchProvider.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         // Check that the batch provider class was generated
         assertThat(compilation)
@@ -377,6 +342,56 @@ public class ServiceProviderProcessorTest {
                 .containsExactly("provider.PrimaryColorBatchProvider");
     }
 
+    @Test
+    public void testBatchProvidersShareServiceFile() {
+        JavaFileObject file = forSourceLines(
+                "provider.MultipleEnumBatchProviders",
+                "package provider;",
+                "import nbbrd.service.Quantifier;",
+                "import nbbrd.service.ServiceDefinition;",
+                "import nbbrd.service.ServiceProvider;",
+                "import java.util.stream.Stream;",
+                "public class MultipleEnumBatchProviders {",
+                "    @ServiceDefinition(quantifier = Quantifier.MULTIPLE, batchType = ColorBatch.class)",
+                "    public interface Color {",
+                "        String getName();",
+                "    }",
+                "    public interface ColorBatch {",
+                "        Stream<Color> getColors();",
+                "    }",
+                "    @ServiceProvider",
+                "    public static class RegularColorBatch implements ColorBatch {",
+                "        @Override",
+                "        public Stream<Color> getColors() {",
+                "            return Stream.empty();",
+                "        }",
+                "    }",
+                "    @ServiceProvider",
+                "    public enum PrimaryColor implements Color {",
+                "        RED;",
+                "        public String getName() { return name(); }",
+                "    }",
+                "    @ServiceProvider",
+                "    public enum SecondaryColor implements Color {",
+                "        BLUE;",
+                "        public String getName() { return name(); }",
+                "    }",
+                "}");
+
+        Compilation compilation = compile(file);
+
+        assertThat(compilation).has(succeeded());
+        assertThat(compilation)
+                .extracting(Compilation::generatedFiles, JAVA_FILE_OBJECTS)
+                .filteredOn(fileNamed("/CLASS_OUTPUT/META-INF/services/provider.MultipleEnumBatchProviders$ColorBatch"))
+                .singleElement()
+                .extracting(Compilations::contentsAsUtf8StringList, LIST)
+                .containsExactlyInAnyOrder(
+                        "provider.MultipleEnumBatchProviders$RegularColorBatch",
+                        "provider.PrimaryColorBatchProvider",
+                        "provider.SecondaryColorBatchProvider");
+    }
+
     private URL fixPackageNotVisible() {
         try {
             return Paths.get(System.getProperty("user.dir"))
@@ -388,7 +403,8 @@ public class ServiceProviderProcessorTest {
                     .resolve("nbbrd")
                     .resolve("service")
                     .resolve("ServiceProvider.java")
-                    .toUri().toURL();
+                    .toUri()
+                    .toURL();
         } catch (MalformedURLException ex) {
             throw new RuntimeException(ex);
         }
@@ -399,8 +415,7 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/StaticFieldDelegate.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         // Check that the delegate wrapper class was generated
         assertThat(compilation)
@@ -422,8 +437,7 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/StaticMethodDelegate.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         // Check that the delegate wrapper class was generated
         assertThat(compilation)
@@ -445,13 +459,13 @@ public class ServiceProviderProcessorTest {
         JavaFileObject file = forResource("provider/EnumWithoutBatch.java");
         Compilation compilation = compile(file);
 
-        assertThat(compilation)
-                .has(succeeded());
+        assertThat(compilation).has(succeeded());
 
         // Check that delegate wrappers were generated for each enum constant
         assertThat(compilation)
                 .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
-                .filteredOn(f -> f.getName().contains("PrimaryColor_") && f.getName().contains("Delegate.java"))
+                .filteredOn(f ->
+                        f.getName().contains("PrimaryColor_") && f.getName().contains("Delegate.java"))
                 .hasSize(3); // RED, BLUE, YELLOW
 
         // Check that the delegates are registered in the Color service
@@ -460,14 +474,13 @@ public class ServiceProviderProcessorTest {
                 .filteredOn(fileNamed("/CLASS_OUTPUT/META-INF/services/provider.EnumWithoutBatch$Color"))
                 .singleElement()
                 .extracting(Compilations::contentsAsUtf8StringList, LIST)
-                .containsExactlyInAnyOrder("provider.PrimaryColor_REDDelegate",
-                          "provider.PrimaryColor_BLUEDelegate",
-                          "provider.PrimaryColor_YELLOWDelegate");
+                .containsExactlyInAnyOrder(
+                        "provider.PrimaryColor_REDDelegate",
+                        "provider.PrimaryColor_BLUEDelegate",
+                        "provider.PrimaryColor_YELLOWDelegate");
     }
 
     private Compilation compile(JavaFileObject... files) {
-        return Compiler.javac()
-                .withProcessors(new ServiceProviderProcessor())
-                .compile(files);
+        return Compiler.javac().withProcessors(new ServiceProviderProcessor()).compile(files);
     }
 }
