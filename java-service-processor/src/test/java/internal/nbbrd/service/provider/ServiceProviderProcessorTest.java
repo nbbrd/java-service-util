@@ -392,6 +392,103 @@ public class ServiceProviderProcessorTest {
                         "provider.SecondaryColorBatchProvider");
     }
 
+    @Test
+    public void testAbstractBatchClass() {
+        JavaFileObject file = forSourceLines(
+                "provider.AbstractBatchProvider",
+                "package provider;",
+                "import nbbrd.service.Quantifier;",
+                "import nbbrd.service.ServiceDefinition;",
+                "import nbbrd.service.ServiceProvider;",
+                "import java.util.List;",
+                "public class AbstractBatchProvider {",
+                "    @ServiceDefinition(quantifier = Quantifier.MULTIPLE, batchType = Batch.class)",
+                "    public interface Service {",
+                "    }",
+                "    public abstract static class Batch {",
+                "        public abstract List<Service> getServices();",
+                "    }",
+                "    @ServiceProvider",
+                "    public enum Provider implements Service {",
+                "        A",
+                "    }",
+                "}");
+
+        Compilation compilation = compile(file);
+
+        assertThat(compilation).has(succeeded());
+        assertThat(compilation)
+                .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
+                .filteredOn(fileNamed("/SOURCE_OUTPUT/provider/ProviderBatchProvider.java"))
+                .singleElement()
+                .extracting(Compilations::contentsAsUtf8String, STRING)
+                .contains("extends AbstractBatchProvider.Batch");
+    }
+
+    @Test
+    public void testIteratorBatchProvider() {
+        JavaFileObject file = forSourceLines(
+                "provider.IteratorBatchProvider",
+                "package provider;",
+                "import nbbrd.service.Quantifier;",
+                "import nbbrd.service.ServiceDefinition;",
+                "import nbbrd.service.ServiceProvider;",
+                "import java.util.Iterator;",
+                "public class IteratorBatchProvider {",
+                "    @ServiceDefinition(quantifier = Quantifier.MULTIPLE, batchType = Batch.class)",
+                "    public interface Service {",
+                "    }",
+                "    public interface Batch {",
+                "        Iterator<Service> getServices();",
+                "    }",
+                "    @ServiceProvider",
+                "    public enum Provider implements Service {",
+                "        A,",
+                "    }",
+                "}");
+
+        Compilation compilation = compile(file);
+
+        assertThat(compilation).has(succeeded());
+        assertThat(compilation)
+                .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
+                .filteredOn(fileNamed("/SOURCE_OUTPUT/provider/ProviderBatchProvider.java"))
+                .singleElement()
+                .extracting(Compilations::contentsAsUtf8String, STRING)
+                .contains(".iterator()");
+    }
+
+    @Test
+    public void testClassServiceDelegate() {
+        JavaFileObject file = forSourceLines(
+                "provider.ClassServiceDelegate",
+                "package provider;",
+                "import nbbrd.service.ServiceProvider;",
+                "public class ClassServiceDelegate {",
+                "    public abstract static class Service {",
+                "        public abstract String getName();",
+                "    }",
+                "    public static class Impl extends Service {",
+                "        @Override",
+                "        public String getName() {",
+                "            return \"name\";",
+                "        }",
+                "    }",
+                "    @ServiceProvider(Service.class)",
+                "    public static final Service INSTANCE = new Impl();",
+                "}");
+
+        Compilation compilation = compile(file);
+
+        assertThat(compilation).has(succeeded());
+        assertThat(compilation)
+                .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
+                .filteredOn(f -> f.getName().contains("ClassServiceDelegate_INSTANCEDelegate.java"))
+                .singleElement()
+                .extracting(Compilations::contentsAsUtf8String, STRING)
+                .contains("extends ClassServiceDelegate.Service");
+    }
+
     private URL fixPackageNotVisible() {
         try {
             return Paths.get(System.getProperty("user.dir"))
