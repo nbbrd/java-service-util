@@ -16,13 +16,18 @@
  */
 package internal.nbbrd.service.definition;
 
+import static com.squareup.javapoet.ClassName.OBJECT;
+import static com.squareup.javapoet.TypeName.VOID;
+import static internal.nbbrd.service.Blocks.*;
+import static internal.nbbrd.service.TypeNames.*;
+import static java.util.Collections.emptyList;
+import static javax.lang.model.element.Modifier.*;
+
 import com.squareup.javapoet.*;
 import internal.nbbrd.service.HasMethod;
 import internal.nbbrd.service.Instantiator;
 import internal.nbbrd.service.TypeNames;
 import internal.nbbrd.service.Unreachable;
-import nbbrd.service.Quantifier;
-
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -30,13 +35,7 @@ import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
-
-import static com.squareup.javapoet.ClassName.OBJECT;
-import static com.squareup.javapoet.TypeName.VOID;
-import static internal.nbbrd.service.Blocks.*;
-import static internal.nbbrd.service.TypeNames.*;
-import static java.util.Collections.emptyList;
-import static javax.lang.model.element.Modifier.*;
+import nbbrd.service.Quantifier;
 
 /**
  * @author Philippe Charles
@@ -51,8 +50,7 @@ class ServiceDefinitionGenerator {
             Map<ClassName, List<LoadFilter>> filtersByService,
             Map<ClassName, List<LoadSorter>> sortersByService,
             Map<ClassName, List<LoadId>> idsByService) {
-        return definitions
-                .stream()
+        return definitions.stream()
                 .map(definition -> of(definition, filtersByService, sortersByService, idsByService))
                 .collect(Collectors.toList());
     }
@@ -62,47 +60,43 @@ class ServiceDefinitionGenerator {
             Map<ClassName, List<LoadFilter>> filtersByService,
             Map<ClassName, List<LoadSorter>> sortersByService,
             Map<ClassName, List<LoadId>> idsByService) {
-        return new ServiceDefinitionGenerator(definition,
+        return new ServiceDefinitionGenerator(
+                definition,
                 filtersByService.getOrDefault(definition.getServiceType(), emptyList()),
                 sortersByService.getOrDefault(definition.getServiceType(), emptyList()),
-                idsByService.getOrDefault(definition.getServiceType(), emptyList())
-        );
+                idsByService.getOrDefault(definition.getServiceType(), emptyList()));
     }
 
-    @lombok.NonNull
-    LoadDefinition definition;
+    @lombok.NonNull LoadDefinition definition;
 
-    @lombok.NonNull
-    List<LoadFilter> filters;
+    @lombok.NonNull List<LoadFilter> filters;
 
-    @lombok.NonNull
-    List<LoadSorter> sorters;
+    @lombok.NonNull List<LoadSorter> sorters;
 
-    @lombok.NonNull
-    List<LoadId> ids;
+    @lombok.NonNull List<LoadId> ids;
 
     public boolean hasCustomLoaderName() {
         return !definition.getLoaderName().isEmpty();
     }
 
     public TypeSpec generateLoader(boolean nested) {
-        ClassName loaderName = ClassName.bestGuess(definition.resolveLoaderName().simpleName());
+        ClassName loaderName =
+                ClassName.bestGuess(definition.resolveLoaderName().simpleName());
         ClassName builderName = ClassName.bestGuess("Builder");
         ClassName providerType = definition.getServiceType();
-        ClassName batchTypeOrNull = definition.getBatch().map(o -> ClassName.bestGuess(o.getType().toString())).orElse(null);
+        ClassName batchTypeOrNull = definition
+                .getBatch()
+                .map(o -> ClassName.bestGuess(o.getType().toString()))
+                .orElse(null);
         TypeName quantifierType = getQuantifierType();
 
-        TypeSpec.Builder result = TypeSpec
-                .classBuilder(loaderName)
-                .addJavadoc(getMainJavadoc())
-                .addModifiers(PUBLIC, FINAL);
+        TypeSpec.Builder result =
+                TypeSpec.classBuilder(loaderName).addJavadoc(getMainJavadoc()).addModifiers(PUBLIC, FINAL);
 
-        FieldSpec providerSource = FieldSpec
-                .builder(iterableOf(WILDCARD), "providerSource", PRIVATE, FINAL)
+        FieldSpec providerSource = FieldSpec.builder(iterableOf(WILDCARD), "providerSource", PRIVATE, FINAL)
                 .build();
 
-        FieldSpec providerReloader = FieldSpec
-                .builder(Runnable.class, "providerReloader", PRIVATE, FINAL)
+        FieldSpec providerReloader = FieldSpec.builder(Runnable.class, "providerReloader", PRIVATE, FINAL)
                 .build();
 
         result.addField(providerSource);
@@ -115,18 +109,14 @@ class ServiceDefinitionGenerator {
         if (batchTypeOrNull != null) {
             BatchDefinition batchDefinition = definition.getBatch().orElseThrow(Unreachable::new);
 
-            FieldSpec batchSource = FieldSpec
-                    .builder(iterableOf(WILDCARD), "batchSource", PRIVATE, FINAL)
+            FieldSpec batchSource = FieldSpec.builder(iterableOf(WILDCARD), "batchSource", PRIVATE, FINAL)
                     .build();
 
-            FieldSpec batchReloader = FieldSpec
-                    .builder(Runnable.class, "batchReloader", PRIVATE, FINAL)
+            FieldSpec batchReloader = FieldSpec.builder(Runnable.class, "batchReloader", PRIVATE, FINAL)
                     .build();
 
-            reloadMethod = MethodSpec
-                    .methodBuilder("reload")
-                    .addJavadoc(CodeBlock
-                            .builder()
+            reloadMethod = MethodSpec.methodBuilder("reload")
+                    .addJavadoc(CodeBlock.builder()
                             .add("Reloads the content by clearing the cache and fetching available providers.\n")
                             .add("<p>This method reloads both individual providers and batch providers.\n")
                             .add("It should be called when the set of available providers may have changed.\n")
@@ -137,22 +127,20 @@ class ServiceDefinitionGenerator {
                     .addStatement("$N.run()", batchReloader)
                     .build();
 
-            streamMethod = MethodSpec
-                    .methodBuilder("stream")
+            streamMethod = MethodSpec.methodBuilder("stream")
                     .addModifiers(PRIVATE)
                     .returns(TypeNames.typeOf(Stream.class, providerType))
-                    .addStatement(
-                            CodeBlock
-                                    .builder()
-                                    .add("return ")
-                                     .add(concatStreams(
-                                            iterableToStream(providerSource, providerType),
-                                            flatMapStream(iterableToStream(batchSource, batchTypeOrNull), getBatchMapper(batchDefinition))
-                                    )).build())
+                    .addStatement(CodeBlock.builder()
+                            .add("return ")
+                            .add(concatStreams(
+                                    iterableToStream(providerSource, providerType),
+                                    flatMapStream(
+                                            iterableToStream(batchSource, batchTypeOrNull),
+                                            getBatchMapper(batchDefinition))))
+                            .build())
                     .build();
 
-            constructor = MethodSpec
-                    .constructorBuilder()
+            constructor = MethodSpec.constructorBuilder()
                     .addModifiers(PRIVATE)
                     .addParameter(providerSource.type, providerSource.name)
                     .addParameter(providerReloader.type, providerReloader.name)
@@ -167,10 +155,8 @@ class ServiceDefinitionGenerator {
             result.addField(batchSource);
             result.addField(batchReloader);
         } else {
-            reloadMethod = MethodSpec
-                    .methodBuilder("reload")
-                    .addJavadoc(CodeBlock
-                            .builder()
+            reloadMethod = MethodSpec.methodBuilder("reload")
+                    .addJavadoc(CodeBlock.builder()
                             .add("Reloads the content by clearing the cache and fetching available providers.\n")
                             .add("<p>It should be called when the set of available providers may have changed.\n")
                             .build())
@@ -179,20 +165,16 @@ class ServiceDefinitionGenerator {
                     .addStatement("$N.run()", providerReloader)
                     .build();
 
-            streamMethod = MethodSpec
-                    .methodBuilder("stream")
+            streamMethod = MethodSpec.methodBuilder("stream")
                     .addModifiers(PRIVATE)
                     .returns(TypeNames.typeOf(Stream.class, providerType))
-                    .addStatement(
-                            CodeBlock
-                                    .builder()
-                                    .add("return ")
-                                    .add(iterableToStream(providerSource, providerType))
-                                    .build())
+                    .addStatement(CodeBlock.builder()
+                            .add("return ")
+                            .add(iterableToStream(providerSource, providerType))
+                            .build())
                     .build();
 
-            constructor = MethodSpec
-                    .constructorBuilder()
+            constructor = MethodSpec.constructorBuilder()
                     .addModifiers(PRIVATE)
                     .addParameter(providerSource.type, providerSource.name)
                     .addParameter(providerReloader.type, providerReloader.name)
@@ -213,14 +195,12 @@ class ServiceDefinitionGenerator {
         if (filterFieldOrNull != null) result.addField(filterFieldOrNull);
         if (sorterFieldOrNull != null) result.addField(sorterFieldOrNull);
 
-        MethodSpec getMethod = MethodSpec
-                .methodBuilder("get")
+        MethodSpec getMethod = MethodSpec.methodBuilder("get")
                 .addJavadoc(getGetDescription())
                 .addModifiers(PUBLIC)
                 .returns(quantifierType)
                 .addExceptions(getQuantifierException())
-                .addStatement(CodeBlock
-                        .builder()
+                .addStatement(CodeBlock.builder()
                         .add("return ")
                         .add(getPreprocessingCode("stream", filterFieldOrNull, sorterFieldOrNull))
                         .add(getQuantifierCode())
@@ -229,12 +209,12 @@ class ServiceDefinitionGenerator {
 
         result.addMethod(getMethod);
 
-        MethodSpec builderMethod = MethodSpec
-                .methodBuilder("builder")
-                .addJavadoc(CodeBlock
-                        .builder()
+        MethodSpec builderMethod = MethodSpec.methodBuilder("builder")
+                .addJavadoc(CodeBlock.builder()
                         .add("Creates a new builder to configure and construct a loader instance.\n")
-                        .add("<p>Use this method to customize the backend (e.g. NetBeans Lookup) instead of the default $T.\n", ServiceLoader.class)
+                        .add(
+                                "<p>Use this method to customize the backend (e.g. NetBeans Lookup) instead of the default $T.\n",
+                                ServiceLoader.class)
                         .add("@return a non-null new $T instance\n", ClassName.bestGuess("Builder"))
                         .build())
                 .addModifiers(PUBLIC, STATIC)
@@ -254,31 +234,31 @@ class ServiceDefinitionGenerator {
     }
 
     public TypeSpec generateBuilder() {
-        ClassName loaderName = ClassName.bestGuess(definition.resolveLoaderName().simpleName());
+        ClassName loaderName =
+                ClassName.bestGuess(definition.resolveLoaderName().simpleName());
         ClassName builderName = ClassName.bestGuess("Builder");
-        ClassName batchTypeOrNull = definition.getBatch().map(o -> ClassName.bestGuess(o.getType().toString())).orElse(null);
+        ClassName batchTypeOrNull = definition
+                .getBatch()
+                .map(o -> ClassName.bestGuess(o.getType().toString()))
+                .orElse(null);
 
-        FieldSpec factoryField = FieldSpec
-                .builder(functionOf(WILDCARD_CLASS, OBJECT), "factory", PRIVATE)
+        FieldSpec factoryField = FieldSpec.builder(functionOf(WILDCARD_CLASS, OBJECT), "factory", PRIVATE)
                 .initializer("$T::load", ServiceLoader.class)
                 .build();
 
-        FieldSpec streamerField = FieldSpec
-                .builder(functionOf(OBJECT, iterableOf(WILDCARD)), "streamer", PRIVATE)
+        FieldSpec streamerField = FieldSpec.builder(functionOf(OBJECT, iterableOf(WILDCARD)), "streamer", PRIVATE)
                 .initializer("backend -> (($T) backend)", ServiceLoader.class)
                 .build();
 
-        FieldSpec reloaderField = FieldSpec
-                .builder(consumerOf(OBJECT), "reloader", PRIVATE)
+        FieldSpec reloaderField = FieldSpec.builder(consumerOf(OBJECT), "reloader", PRIVATE)
                 .initializer("backend -> (($T) backend).reload()", ServiceLoader.class)
                 .build();
 
-        MethodSpec backendMethod1 = MethodSpec
-                .methodBuilder("backend")
-                .addJavadoc(CodeBlock
-                        .builder()
+        MethodSpec backendMethod1 = MethodSpec.methodBuilder("backend")
+                .addJavadoc(CodeBlock.builder()
                         .add("Configures a custom backend for loading and reloading providers.\n")
-                        .add("@param factory a function that creates a backend instance from a service class, not null\n")
+                        .add(
+                                "@param factory a function that creates a backend instance from a service class, not null\n")
                         .add("@param streamer a function that streams providers from the backend, not null\n")
                         .add("@param reloader a consumer that triggers a reload on the backend, not null\n")
                         .add("@return this builder instance\n")
@@ -295,12 +275,11 @@ class ServiceDefinitionGenerator {
                 .addStatement("return this")
                 .build();
 
-        MethodSpec backendMethod2 = MethodSpec
-                .methodBuilder("backend")
-                .addJavadoc(CodeBlock
-                        .builder()
+        MethodSpec backendMethod2 = MethodSpec.methodBuilder("backend")
+                .addJavadoc(CodeBlock.builder()
                         .add("Configures a custom backend for loading providers (without reload support).\n")
-                        .add("@param factory a function that creates a backend instance from a service class, not null\n")
+                        .add(
+                                "@param factory a function that creates a backend instance from a service class, not null\n")
                         .add("@param streamer a function that streams providers from the backend, not null\n")
                         .add("@return this builder instance\n")
                         .build())
@@ -315,10 +294,8 @@ class ServiceDefinitionGenerator {
                 .addStatement("return this")
                 .build();
 
-        MethodSpec.Builder buildMethod = MethodSpec
-                .methodBuilder("build")
-                .addJavadoc(CodeBlock
-                        .builder()
+        MethodSpec.Builder buildMethod = MethodSpec.methodBuilder("build")
+                .addJavadoc(CodeBlock.builder()
                         .add("Builds a new loader instance using the configured backend.\n")
                         .add("@return a non-null loader instance\n")
                         .build())
@@ -326,31 +303,31 @@ class ServiceDefinitionGenerator {
                 .returns(loaderName);
 
         if (batchTypeOrNull != null) {
-            buildMethod.addStatement("$T providerBackend = factory.apply($T.class)", OBJECT, definition.getServiceType());
+            buildMethod.addStatement(
+                    "$T providerBackend = factory.apply($T.class)", OBJECT, definition.getServiceType());
             buildMethod.addStatement("$T batchBackend = factory.apply($T.class)", OBJECT, batchTypeOrNull);
-            buildMethod.addStatement(
-                    CodeBlock
-                            .builder()
-                            .add("return new $T(", loaderName).add(NEW_LINE)
-                            .add("$N.apply(providerBackend), () -> $N.accept(providerBackend),", streamerField, reloaderField).add(NEW_LINE)
-                            .add("$N.apply(batchBackend), () -> $N.accept(batchBackend)", streamerField, reloaderField).add(NEW_LINE)
-                            .add(")")
-                            .build()
-            );
+            buildMethod.addStatement(CodeBlock.builder()
+                    .add("return new $T(", loaderName)
+                    .add(NEW_LINE)
+                    .add("$N.apply(providerBackend), () -> $N.accept(providerBackend),", streamerField, reloaderField)
+                    .add(NEW_LINE)
+                    .add("$N.apply(batchBackend), () -> $N.accept(batchBackend)", streamerField, reloaderField)
+                    .add(NEW_LINE)
+                    .add(")")
+                    .build());
         } else {
-            buildMethod.addStatement("$T providerBackend = factory.apply($T.class)", OBJECT, definition.getServiceType());
             buildMethod.addStatement(
-                    CodeBlock
-                            .builder()
-                            .add("return new $T(", loaderName).add(NEW_LINE)
-                            .add("$N.apply(providerBackend), () -> $N.accept(providerBackend)", streamerField, reloaderField).add(NEW_LINE)
-                            .add(")")
-                            .build()
-            );
+                    "$T providerBackend = factory.apply($T.class)", OBJECT, definition.getServiceType());
+            buildMethod.addStatement(CodeBlock.builder()
+                    .add("return new $T(", loaderName)
+                    .add(NEW_LINE)
+                    .add("$N.apply(providerBackend), () -> $N.accept(providerBackend)", streamerField, reloaderField)
+                    .add(NEW_LINE)
+                    .add(")")
+                    .build());
         }
 
-        return TypeSpec
-                .classBuilder(builderName)
+        return TypeSpec.classBuilder(builderName)
                 .addModifiers(PUBLIC, STATIC, FINAL)
                 .addField(factoryField)
                 .addField(streamerField)
@@ -362,33 +339,33 @@ class ServiceDefinitionGenerator {
     }
 
     private CodeBlock getMainJavadoc() {
-        return CodeBlock
-                .builder()
+        return CodeBlock.builder()
                 .add("Custom service loader for $L.\n", toJavadocLink(definition.getServiceType()))
                 .add("<p>Properties:\n")
                 .add("<ul>\n")
                 .add("<li>Quantifier: $L</li>\n", definition.getQuantifier())
-                .add("<li>Fallback: $L</li>\n", toJavadocLink(definition.getFallback().orElse(null)))
+                .add(
+                        "<li>Fallback: $L</li>\n",
+                        toJavadocLink(definition.getFallback().orElse(null)))
                 .add("<li>Preprocessing: $L</li>\n", getPreprocessingJavadoc())
                 .add("<li>Name: $L</li>\n", definition.getLoaderName().isEmpty() ? "null" : definition.getLoaderName())
-                .add("<li>Batch type: $L</li>\n", definition.getBatch().map(b -> b.getType().toString()).orElse("null"))
+                .add(
+                        "<li>Batch type: $L</li>\n",
+                        definition.getBatch().map(b -> b.getType().toString()).orElse("null"))
                 .add("</ul>\n")
                 .build();
     }
 
     private String getPreprocessingJavadoc() {
         if (!filters.isEmpty() || !sorters.isEmpty()) {
-            return "filters:" + filters.stream().collect(toMethodNames())
-                    + " sorters:" + sorters.stream().collect(toMethodNames());
+            return "filters:" + filters.stream().collect(toMethodNames()) + " sorters:"
+                    + sorters.stream().collect(toMethodNames());
         }
         return "null";
     }
 
     private CodeBlock getPreprocessingCode(
-            String gatherMethod,
-            FieldSpec filterFieldOrNull,
-            FieldSpec sorterFieldOrNull
-    ) {
+            String gatherMethod, FieldSpec filterFieldOrNull, FieldSpec sorterFieldOrNull) {
         CodeBlock.Builder result = CodeBlock.builder();
         result.add("$L()", gatherMethod);
         if (filterFieldOrNull != null) result.add(NEW_LINE).add(".filter($L)", filterFieldOrNull.name);
@@ -398,10 +375,11 @@ class ServiceDefinitionGenerator {
 
     private CodeBlock getIdPredicateCode(FieldSpec field) {
         LoadId id = ids.get(0);
-        String idCall = id.getFormatMethodName().isEmpty()
-                ? "o.$L()"
-                : "o.$L()." + id.getFormatMethodName() + "()";
-        return CodeBlock.of("o -> $N.matcher(" + idCall + ").matches()", field, id.getMethod().getSimpleName());
+        String idCall = id.getFormatMethodName().isEmpty() ? "o.$L()" : "o.$L()." + id.getFormatMethodName() + "()";
+        return CodeBlock.of(
+                "o -> $N.matcher(" + idCall + ").matches()",
+                field,
+                id.getMethod().getSimpleName());
     }
 
     private CodeBlock getFiltersCode(FieldSpec idPatternFieldOrNull) {
@@ -429,9 +407,11 @@ class ServiceDefinitionGenerator {
     }
 
     private CodeBlock getFilterCode(LoadFilter filter) {
-        CodeBlock result = CodeBlock.of("$T::$L", filter.getServiceType().orElseThrow(Unreachable::new), filter.getMethodName());
+        CodeBlock result =
+                CodeBlock.of("$T::$L", filter.getServiceType().orElseThrow(Unreachable::new), filter.getMethodName());
         return filter.isNegate()
-                ? CodeBlock.of("$L.negate()", casting(TypeNames.typeOf(Predicate.class, definition.getServiceType()), result))
+                ? CodeBlock.of(
+                        "$L.negate()", casting(TypeNames.typeOf(Predicate.class, definition.getServiceType()), result))
                 : result;
     }
 
@@ -456,10 +436,13 @@ class ServiceDefinitionGenerator {
     }
 
     private CodeBlock getSorterCode(LoadSorter sorter) {
-        CodeBlock result = CodeBlock.of("$T.$L($T::$L)", Comparator.class, getComparatorMethod(sorter), sorter.getServiceType().orElseThrow(Unreachable::new), sorter.getMethodName());
-        return sorter.isReverse()
-                ? CodeBlock.of("$T.reverseOrder($L)", Collections.class, result)
-                : result;
+        CodeBlock result = CodeBlock.of(
+                "$T.$L($T::$L)",
+                Comparator.class,
+                getComparatorMethod(sorter),
+                sorter.getServiceType().orElseThrow(Unreachable::new),
+                sorter.getMethodName());
+        return sorter.isReverse() ? CodeBlock.of("$T.reverseOrder($L)", Collections.class, result) : result;
     }
 
     private String getComparatorMethod(LoadSorter sorter) {
@@ -483,10 +466,19 @@ class ServiceDefinitionGenerator {
                 return CodeBlock.of("\n.findFirst()");
             case SINGLE:
                 return definition.getFallback().isPresent()
-                        ? CodeBlock.of("\n.findFirst()\n.orElseGet(() -> $L)", getInstantiatorCode(definition.getFallback().get()))
-                        : CodeBlock.of("\n.findFirst()\n.orElseThrow(() -> new $T(\"Missing mandatory provider of $T\"))", IllegalStateException.class, definition.getServiceType());
+                        ? CodeBlock.of(
+                                "\n.findFirst()\n.orElseGet(() -> $L)",
+                                getInstantiatorCode(definition.getFallback().get()))
+                        : CodeBlock.of(
+                                "\n.findFirst()\n.orElseThrow(() -> new $T(\"Missing mandatory provider of $T\"))",
+                                IllegalStateException.class,
+                                definition.getServiceType());
             case MULTIPLE:
-                return CodeBlock.of("\n.collect($T.collectingAndThen($T.toList(), $T::unmodifiableList))", Collectors.class, Collectors.class, Collections.class);
+                return CodeBlock.of(
+                        "\n.collect($T.collectingAndThen($T.toList(), $T::unmodifiableList))",
+                        Collectors.class,
+                        Collectors.class,
+                        Collections.class);
             default:
                 throw new Unreachable();
         }
@@ -498,10 +490,12 @@ class ServiceDefinitionGenerator {
             case CONSTRUCTOR:
                 return CodeBlock.of("new $T()", instance.getType());
             case STATIC_METHOD:
-                return CodeBlock.of("$T.$L()", instance.getType(), instantiator.getElement().getSimpleName());
+                return CodeBlock.of(
+                        "$T.$L()", instance.getType(), instantiator.getElement().getSimpleName());
             case ENUM_FIELD:
             case STATIC_FIELD:
-                return CodeBlock.of("$T.$L", instance.getType(), instantiator.getElement().getSimpleName());
+                return CodeBlock.of(
+                        "$T.$L", instance.getType(), instantiator.getElement().getSimpleName());
             default:
                 throw new Unreachable();
         }
@@ -521,28 +515,27 @@ class ServiceDefinitionGenerator {
     }
 
     private List<TypeName> getQuantifierException() {
-        return definition.getQuantifier() == Quantifier.SINGLE && !definition.getFallback().isPresent()
+        return definition.getQuantifier() == Quantifier.SINGLE
+                        && !definition.getFallback().isPresent()
                 ? Collections.singletonList(ClassName.get(IllegalStateException.class))
                 : emptyList();
     }
 
     private FieldSpec getFilterFieldOrNull(FieldSpec idPatternFieldOrNull) {
         return !filters.isEmpty() || idPatternFieldOrNull != null
-                ? FieldSpec
-                  .builder(TypeNames.typeOf(Predicate.class, definition.getServiceType()), "filter")
-                  .addModifiers(PRIVATE, FINAL)
-                  .initializer("$L", getFiltersCode(idPatternFieldOrNull))
-                  .build()
+                ? FieldSpec.builder(TypeNames.typeOf(Predicate.class, definition.getServiceType()), "filter")
+                        .addModifiers(PRIVATE, FINAL)
+                        .initializer("$L", getFiltersCode(idPatternFieldOrNull))
+                        .build()
                 : null;
     }
 
     private FieldSpec getSorterFieldOrNull() {
         return !sorters.isEmpty()
-                ? FieldSpec
-                  .builder(TypeNames.typeOf(Comparator.class, definition.getServiceType()), "sorter")
-                  .addModifiers(PRIVATE, FINAL)
-                  .initializer("$L", getSortersCode())
-                  .build()
+                ? FieldSpec.builder(TypeNames.typeOf(Comparator.class, definition.getServiceType()), "sorter")
+                        .addModifiers(PRIVATE, FINAL)
+                        .initializer("$L", getSortersCode())
+                        .build()
                 : null;
     }
 
@@ -550,29 +543,34 @@ class ServiceDefinitionGenerator {
         switch (definition.getQuantifier()) {
             case OPTIONAL:
                 return CodeBlock.of(
-                        "Gets an optional $L instance.\n" +
-                        "<p>Returns the first available provider after applying filters and sorters, or empty if none is found.\n" +
-                        "@return a non-null optional $L instance\n",
-                        toJavadocLink(definition.getServiceType()), toJavadocLink(definition.getServiceType()));
+                        "Gets an optional $L instance.\n"
+                                + "<p>Returns the first available provider after applying filters and sorters, or empty if none is found.\n"
+                                + "@return a non-null optional $L instance\n",
+                        toJavadocLink(definition.getServiceType()),
+                        toJavadocLink(definition.getServiceType()));
             case SINGLE:
                 return definition.getFallback().isPresent()
                         ? CodeBlock.of(
-                                "Gets a $L instance.\n" +
-                                "<p>Returns the first available provider after applying filters and sorters, or the fallback if none is found.\n" +
-                                "@return a non-null $L instance\n",
-                                toJavadocLink(definition.getServiceType()), toJavadocLink(definition.getServiceType()))
+                                "Gets a $L instance.\n"
+                                        + "<p>Returns the first available provider after applying filters and sorters, or the fallback if none is found.\n"
+                                        + "@return a non-null $L instance\n",
+                                toJavadocLink(definition.getServiceType()),
+                                toJavadocLink(definition.getServiceType()))
                         : CodeBlock.of(
-                                "Gets a $L instance.\n" +
-                                "<p>Returns the first available provider after applying filters and sorters.\n" +
-                                "@return a non-null $L instance\n" +
-                                "@throws $T if no provider is available\n",
-                                toJavadocLink(definition.getServiceType()), toJavadocLink(definition.getServiceType()), IllegalStateException.class);
+                                "Gets a $L instance.\n"
+                                        + "<p>Returns the first available provider after applying filters and sorters.\n"
+                                        + "@return a non-null $L instance\n"
+                                        + "@throws $T if no provider is available\n",
+                                toJavadocLink(definition.getServiceType()),
+                                toJavadocLink(definition.getServiceType()),
+                                IllegalStateException.class);
             case MULTIPLE:
                 return CodeBlock.of(
-                        "Gets a list of $L instances.\n" +
-                        "<p>Returns all available providers after applying filters and sorters.\n" +
-                        "@return a non-null unmodifiable list of $L instances\n",
-                        toJavadocLink(definition.getServiceType()), toJavadocLink(definition.getServiceType()));
+                        "Gets a list of $L instances.\n"
+                                + "<p>Returns all available providers after applying filters and sorters.\n"
+                                + "@return a non-null unmodifiable list of $L instances\n",
+                        toJavadocLink(definition.getServiceType()),
+                        toJavadocLink(definition.getServiceType()));
             default:
                 throw new Unreachable();
         }
@@ -592,12 +590,11 @@ class ServiceDefinitionGenerator {
         body.add(NEW_LINE).add(".filter(o -> $L.equals(id))", idExpression);
         body.add(NEW_LINE).add(".findFirst()");
 
-        return MethodSpec
-                .methodBuilder("getById")
-                .addJavadoc(CodeBlock
-                        .builder()
+        return MethodSpec.methodBuilder("getById")
+                .addJavadoc(CodeBlock.builder()
                         .add("Gets an optional $L instance by ID.\n", toJavadocLink(serviceType))
-                        .add("<p>Returns the first available provider whose ID equals the given value, after applying filters.\n")
+                        .add(
+                                "<p>Returns the first available provider whose ID equals the given value, after applying filters.\n")
                         .add("@param id the ID to look up, not null\n")
                         .add("@return a non-null optional $L instance\n", toJavadocLink(serviceType))
                         .build())
@@ -612,10 +609,8 @@ class ServiceDefinitionGenerator {
         ClassName serviceType = definition.getServiceType();
         CodeBlock mainStatement = CodeBlock.of("builder().build().getById(id)");
 
-        return MethodSpec
-                .methodBuilder("loadById")
-                .addJavadoc(CodeBlock
-                        .builder()
+        return MethodSpec.methodBuilder("loadById")
+                .addJavadoc(CodeBlock.builder()
                         .add("Gets an optional $L instance by ID.\n", toJavadocLink(serviceType))
                         .add("<p>Returns the first available provider whose ID equals the given value.\n")
                         .add("<br>This is equivalent to the following code: <code>$L</code>\n", mainStatement)
@@ -633,10 +628,8 @@ class ServiceDefinitionGenerator {
     private MethodSpec newLoadMethod(TypeName quantifierType, MethodSpec getter) {
         CodeBlock mainStatement = CodeBlock.of("builder().build().$N()", getter);
 
-        MethodSpec.Builder result = MethodSpec
-                .methodBuilder("load")
-                .addJavadoc(CodeBlock
-                        .builder()
+        MethodSpec.Builder result = MethodSpec.methodBuilder("load")
+                .addJavadoc(CodeBlock.builder()
                         .add(getGetDescription())
                         .add("<br>This is equivalent to the following code: <code>$L</code>\n", mainStatement)
                         .add("<br>Therefore, the returned value might be different at each call.\n")
@@ -652,11 +645,10 @@ class ServiceDefinitionGenerator {
 
     private FieldSpec getIdPatternFieldOrNull() {
         return ids.size() == 1 && !ids.get(0).getPattern().isEmpty()
-                ? FieldSpec
-                  .builder(Pattern.class, "ID_PATTERN")
-                  .addModifiers(PUBLIC, STATIC, FINAL)
-                  .initializer("$T.compile(\"$N\")", Pattern.class, ids.get(0).getPattern())
-                  .build()
+                ? FieldSpec.builder(Pattern.class, "ID_PATTERN")
+                        .addModifiers(PUBLIC, STATIC, FINAL)
+                        .initializer("$T.compile($S)", Pattern.class, ids.get(0).getPattern())
+                        .build()
                 : null;
     }
 
@@ -682,7 +674,11 @@ class ServiceDefinitionGenerator {
             case ITERABLE:
                 return CodeBlock.of("o -> $T.stream(o.$L().spliterator(), false)", StreamSupport.class, methodName);
             case ITERATOR:
-                return CodeBlock.of("o -> $T.stream($T.spliteratorUnknownSize(o.$L(), 0), false)", StreamSupport.class, Spliterators.class, methodName);
+                return CodeBlock.of(
+                        "o -> $T.stream($T.spliteratorUnknownSize(o.$L(), 0), false)",
+                        StreamSupport.class,
+                        Spliterators.class,
+                        methodName);
             case ARRAY:
                 return CodeBlock.of("o -> $T.stream(o.$L())", Arrays.class, methodName);
             default:

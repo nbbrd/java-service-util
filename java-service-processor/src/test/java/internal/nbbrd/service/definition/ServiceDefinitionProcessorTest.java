@@ -16,26 +16,25 @@
  */
 package internal.nbbrd.service.definition;
 
-import _test.Compilations;
-import com.google.testing.compile.Compilation;
-import com.google.testing.compile.Compiler;
-import com.google.testing.compile.JavaFileObjects;
-import internal.nbbrd.service.provider.ServiceProviderProcessor;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-
-import javax.annotation.processing.Processor;
-import javax.tools.Diagnostic;
-import javax.tools.JavaFileObject;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.ServiceLoader;
-
 import static _test.Compilations.*;
 import static com.google.testing.compile.JavaFileObjects.forResource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.assertj.core.groups.Tuple.tuple;
+
+import _test.Compilations;
+import com.google.testing.compile.Compilation;
+import com.google.testing.compile.Compiler;
+import com.google.testing.compile.JavaFileObjects;
+import internal.nbbrd.service.provider.ServiceProviderProcessor;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.ServiceLoader;
+import javax.annotation.processing.Processor;
+import javax.tools.Diagnostic;
+import javax.tools.JavaFileObject;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 /**
  * @author Philippe Charles
@@ -44,8 +43,7 @@ public class ServiceDefinitionProcessorTest {
 
     @Test
     public void testRegistration() {
-        assertThat(ServiceLoader.load(Processor.class))
-                .hasAtLeastOneElementOfType(ServiceDefinitionProcessor.class);
+        assertThat(ServiceLoader.load(Processor.class)).hasAtLeastOneElementOfType(ServiceDefinitionProcessor.class);
     }
 
     @Test
@@ -58,7 +56,8 @@ public class ServiceDefinitionProcessorTest {
                 .singleElement()
                 .has(sourceFileNamed("definition", "TestNonNestedDefLoader.java"))
                 .extracting(Compilations::contentsAsUtf8String, STRING)
-                .isEqualToIgnoringNewLines(contentsAsUtf8String(forResource("definition/expected/TestNonNestedDefLoader.java")));
+                .isEqualToIgnoringNewLines(
+                        contentsAsUtf8String(forResource("definition/expected/TestNonNestedDefLoader.java")));
     }
 
     @Test
@@ -95,7 +94,8 @@ public class ServiceDefinitionProcessorTest {
                 .filteredOn(sourceFileNamed("definition", "TestAllOptionsLoader.java"))
                 .singleElement()
                 .extracting(Compilations::contentsAsUtf8String, STRING)
-                .isEqualToIgnoringNewLines(contentsAsUtf8String(forResource("definition/expected/TestAllOptionsLoader.java")));
+                .isEqualToIgnoringNewLines(
+                        contentsAsUtf8String(forResource("definition/expected/TestAllOptionsLoader.java")));
     }
 
     @Nested
@@ -105,17 +105,14 @@ public class ServiceDefinitionProcessorTest {
         public void testSingle() {
             Compilation compilation = compile(forResource("definition/TestQuantifierSingle.java"));
 
-            assertThat(compilation)
-                    .has(succeeded());
+            assertThat(compilation).has(succeeded());
 
             assertThat(compilation)
                     .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
                     .singleElement()
                     .has(sourceFileNamed("definition", "TestQuantifierSingleLoader.java"))
                     .extracting(Compilations::contentsAsUtf8String, STRING)
-                    .contains(
-                            "public static TestQuantifierSingle.Mutable load()"
-                    );
+                    .contains("public static TestQuantifierSingle.Mutable load()");
         }
 
         @Test
@@ -123,17 +120,14 @@ public class ServiceDefinitionProcessorTest {
             JavaFileObject file = forResource("definition/TestQuantifierOptional.java");
             Compilation compilation = compile(file);
 
-            assertThat(compilation)
-                    .has(succeeded());
+            assertThat(compilation).has(succeeded());
 
             assertThat(compilation)
                     .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
                     .singleElement()
                     .has(sourceFileNamed("definition", "TestQuantifierOptionalLoader.java"))
                     .extracting(Compilations::contentsAsUtf8String, STRING)
-                    .contains(
-                            "public static Optional<TestQuantifierOptional.Mutable> load()"
-                    );
+                    .contains("public static Optional<TestQuantifierOptional.Mutable> load()");
         }
 
         @Test
@@ -141,17 +135,14 @@ public class ServiceDefinitionProcessorTest {
             JavaFileObject file = forResource("definition/TestQuantifierMultiple.java");
             Compilation compilation = compile(file);
 
-            assertThat(compilation)
-                    .has(succeeded());
+            assertThat(compilation).has(succeeded());
 
             assertThat(compilation)
                     .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
                     .singleElement()
                     .has(sourceFileNamed("definition", "TestQuantifierMultipleLoader.java"))
                     .extracting(Compilations::contentsAsUtf8String, STRING)
-                    .contains(
-                            "public static List<TestQuantifierMultiple.Mutable> load()"
-                    );
+                    .contains("public static List<TestQuantifierMultiple.Mutable> load()");
         }
     }
 
@@ -212,8 +203,7 @@ public class ServiceDefinitionProcessorTest {
                             "private final Predicate<TestFilterValid.SingleFilter> filter = TestFilterValid.SingleFilter::isAvailable",
                             "private final Predicate<TestFilterValid.MultiFilter> filter = ((Predicate<TestFilterValid.MultiFilter>)TestFilterValid.MultiFilter::isAvailable).and(TestFilterValid.MultiFilter::isFastEnough)",
                             "private final Predicate<TestFilterValid.ReversedFilter> filter = ((Predicate<TestFilterValid.ReversedFilter>)TestFilterValid.ReversedFilter::isAvailable).negate()",
-                            "private final Predicate<TestFilterValid.MultiFilterWithPosition> filter = ((Predicate<TestFilterValid.MultiFilterWithPosition>)TestFilterValid.MultiFilterWithPosition::isFastEnough).and(TestFilterValid.MultiFilterWithPosition::isAvailable)"
-                    );
+                            "private final Predicate<TestFilterValid.MultiFilterWithPosition> filter = ((Predicate<TestFilterValid.MultiFilterWithPosition>)TestFilterValid.MultiFilterWithPosition::isFastEnough).and(TestFilterValid.MultiFilterWithPosition::isAvailable)");
         }
 
         @Test
@@ -224,7 +214,9 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_F1] Filter method only applies to methods of a service", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_F1] Filter method only applies to methods of a service",
+                            Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(8L, Diagnostic::getLineNumber);
         }
@@ -237,7 +229,8 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_F2] Filter method does not apply to static methods", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_F2] Filter method does not apply to static methods", Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(10L, Diagnostic::getLineNumber);
         }
@@ -276,7 +269,9 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_F5] Filter method must not throw checked exceptions", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_F5] Filter method must not throw checked exceptions",
+                            Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(12L, Diagnostic::getLineNumber);
         }
@@ -285,8 +280,7 @@ public class ServiceDefinitionProcessorTest {
         public void testUncheckedException() {
             JavaFileObject file = forResource("definition/TestFilterUncheckedException.java");
 
-            assertThat(compile(file))
-                    .has(succeededWithoutWarnings());
+            assertThat(compile(file)).has(succeededWithoutWarnings());
         }
     }
 
@@ -311,8 +305,7 @@ public class ServiceDefinitionProcessorTest {
                             "Comparator.comparing(TestSorterValid.ComparableSorter::getCost)",
                             "((Comparator<TestSorterValid.MultiSorter>)Comparator.comparingInt(TestSorterValid.MultiSorter::getCost)).thenComparing(Comparator.comparingDouble(TestSorterValid.MultiSorter::getAccuracy))",
                             "Collections.reverseOrder(Comparator.comparingInt(TestSorterValid.ReversedSorter::getCost))",
-                            "((Comparator<TestSorterValid.MultiSorterWithPosition>)Comparator.comparingDouble(TestSorterValid.MultiSorterWithPosition::getAccuracy)).thenComparing(Comparator.comparingInt(TestSorterValid.MultiSorterWithPosition::getCost))"
-                    );
+                            "((Comparator<TestSorterValid.MultiSorterWithPosition>)Comparator.comparingDouble(TestSorterValid.MultiSorterWithPosition::getAccuracy)).thenComparing(Comparator.comparingInt(TestSorterValid.MultiSorterWithPosition::getCost))");
         }
 
         @Test
@@ -323,7 +316,9 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_S1] Sorter method only applies to methods of a service", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_S1] Sorter method only applies to methods of a service",
+                            Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(8L, Diagnostic::getLineNumber);
         }
@@ -336,7 +331,8 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_S2] Sorter method does not apply to static methods", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_S2] Sorter method does not apply to static methods", Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(10L, Diagnostic::getLineNumber);
         }
@@ -362,7 +358,9 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_S4] Sorter method must return double, int, long or comparable", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_S4] Sorter method must return double, int, long or comparable",
+                            Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(10L, Diagnostic::getLineNumber);
         }
@@ -375,7 +373,9 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_S5] Sorter method must not throw checked exceptions", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_S5] Sorter method must not throw checked exceptions",
+                            Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(12L, Diagnostic::getLineNumber);
         }
@@ -384,8 +384,7 @@ public class ServiceDefinitionProcessorTest {
         public void testUncheckedException() {
             JavaFileObject file = forResource("definition/TestSorterUncheckedException.java");
 
-            assertThat(compile(file))
-                    .has(succeededWithoutWarnings());
+            assertThat(compile(file)).has(succeededWithoutWarnings());
         }
     }
 
@@ -406,7 +405,8 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_I1] Id method only applies to methods of a service", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_I1] Id method only applies to methods of a service", Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(8L, Diagnostic::getLineNumber);
         }
@@ -445,7 +445,9 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_I4] Id method must return String, a built-in representable type [java.lang.Enum, java.util.UUID, java.net.URI, java.nio.charset.Charset, java.util.Locale], or specify formatMethodName for other types", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_I4] Id method must return String, a built-in representable type [java.lang.Enum, java.util.UUID, java.net.URI, java.nio.charset.Charset, java.util.Locale], or specify formatMethodName for other types",
+                            Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(10L, Diagnostic::getLineNumber);
         }
@@ -454,16 +456,14 @@ public class ServiceDefinitionProcessorTest {
         public void testNonStringWithFormat() {
             JavaFileObject file = forResource("definition/TestIdNonStringWithFormat.java");
 
-            assertThat(compile(file))
-                    .has(succeeded());
+            assertThat(compile(file)).has(succeeded());
         }
 
         @Test
         public void testBuiltInEnum() {
             JavaFileObject file = forResource("definition/TestIdBuiltInEnum.java");
 
-            assertThat(compile(file))
-                    .has(succeeded());
+            assertThat(compile(file)).has(succeeded());
         }
 
         @Test
@@ -508,8 +508,7 @@ public class ServiceDefinitionProcessorTest {
         public void testUncheckedException() {
             JavaFileObject file = forResource("definition/TestIdUncheckedException.java");
 
-            assertThat(compile(file))
-                    .has(succeededWithoutWarnings());
+            assertThat(compile(file)).has(succeededWithoutWarnings());
         }
 
         @Test
@@ -538,8 +537,23 @@ public class ServiceDefinitionProcessorTest {
                     .contains(
                             "public static final Pattern ID_PATTERN = Pattern.compile(\"^[A-Z0-9]+(?:_[A-Z0-9]+)*$\");",
                             "private final Predicate<TestIdValidPattern> filter = o -> ID_PATTERN.matcher(o.getName()).matches()",
-                            ".filter(filter)"
-                    );
+                            ".filter(filter)");
+        }
+
+        @Test
+        public void testPatternWithEscapedCharacters() {
+            JavaFileObject file = JavaFileObjects.forSourceLines(
+                    "definition.TestIdEscapedPattern",
+                    "package definition;",
+                    "import nbbrd.service.ServiceDefinition;",
+                    "import nbbrd.service.ServiceId;",
+                    "@ServiceDefinition",
+                    "interface TestIdEscapedPattern {",
+                    "    @ServiceId(pattern = \"\\\\d+\\\"[A-Z]+\")",
+                    "    String getName();",
+                    "}");
+
+            assertThat(compile(file)).has(succeededWithoutWarnings());
         }
 
         @Test
@@ -569,8 +583,7 @@ public class ServiceDefinitionProcessorTest {
                             ".filter(o -> o.getName().equals(id))",
                             ".findFirst()",
                             "public static Optional<TestIdMultiple> loadById(CharSequence id)",
-                            "return builder().build().getById(id)"
-                    );
+                            "return builder().build().getById(id)");
         }
     }
 
@@ -585,7 +598,8 @@ public class ServiceDefinitionProcessorTest {
                     .filteredOn(sourceFileNamed("definition", "TestBatchReloadingLoader.java"))
                     .singleElement()
                     .extracting(Compilations::contentsAsUtf8String, STRING)
-                    .isEqualToIgnoringNewLines(contentsAsUtf8String(forResource("definition/expected/TestBatchReloadingLoader.java")));
+                    .isEqualToIgnoringNewLines(
+                            contentsAsUtf8String(forResource("definition/expected/TestBatchReloadingLoader.java")));
         }
 
         @Test
@@ -594,7 +608,7 @@ public class ServiceDefinitionProcessorTest {
             Compilation compilation = compile(file);
 
             assertThat(compilation)
-//                    .has(succeededWithoutWarnings())
+                    //                    .has(succeededWithoutWarnings())
                     .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
                     .singleElement()
                     .extracting(Compilations::contentsAsUtf8String, STRING)
@@ -604,8 +618,7 @@ public class ServiceDefinitionProcessorTest {
                             "Stream.concat(",
                             "StreamSupport.stream(providerSource.spliterator(), false)",
                             "StreamSupport.stream(batchSource.spliterator(), false)",
-                            ".flatMap(o -> o.getProviders()))"
-                    );
+                            ".flatMap(o -> o.getProviders()))");
         }
 
         @Test
@@ -616,7 +629,9 @@ public class ServiceDefinitionProcessorTest {
                     .has(failed())
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .singleElement()
-                    .returns("[RULE_B1] Batch type must be an interface or an abstract class", Compilations::getDefaultMessage)
+                    .returns(
+                            "[RULE_B1] Batch type must be an interface or an abstract class",
+                            Compilations::getDefaultMessage)
                     .returns(file, Diagnostic::getSource)
                     .returns(8L, Diagnostic::getLineNumber);
         }
@@ -659,8 +674,7 @@ public class ServiceDefinitionProcessorTest {
                     .contains(
                             "private final Iterable<?> batchSource;",
                             "Stream.concat(",
-                            ".flatMap(o -> o.getProviders().stream())"
-                    );
+                            ".flatMap(o -> o.getProviders().stream())");
         }
 
         @Test
@@ -675,8 +689,7 @@ public class ServiceDefinitionProcessorTest {
                     .contains(
                             "private final Iterable<?> batchSource;",
                             "Stream.concat(",
-                            ".flatMap(o -> StreamSupport.stream(o.getProviders().spliterator(), false))"
-                    );
+                            ".flatMap(o -> StreamSupport.stream(o.getProviders().spliterator(), false))");
         }
 
         @Test
@@ -691,8 +704,7 @@ public class ServiceDefinitionProcessorTest {
                     .contains(
                             "private final Iterable<?> batchSource;",
                             "Stream.concat(",
-                            ".flatMap(o -> StreamSupport.stream(Spliterators.spliteratorUnknownSize(o.getProviders(), 0), false))"
-                    );
+                            ".flatMap(o -> StreamSupport.stream(Spliterators.spliteratorUnknownSize(o.getProviders(), 0), false))");
         }
 
         @Test
@@ -707,8 +719,7 @@ public class ServiceDefinitionProcessorTest {
                     .contains(
                             "private final Iterable<?> batchSource;",
                             "Stream.concat(",
-                            ".flatMap(o -> Arrays.stream(o.getProviders()))"
-                    );
+                            ".flatMap(o -> Arrays.stream(o.getProviders()))");
         }
 
         @Test
@@ -720,11 +731,7 @@ public class ServiceDefinitionProcessorTest {
                     .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
                     .singleElement()
                     .extracting(Compilations::contentsAsUtf8String, STRING)
-                    .contains(
-                            "private final Iterable<?> batchSource;",
-                            "Stream.concat(",
-                            ".flatMap(o -> o.getAll())"
-                    );
+                    .contains("private final Iterable<?> batchSource;", "Stream.concat(", ".flatMap(o -> o.getAll())");
         }
     }
 
@@ -736,16 +743,16 @@ public class ServiceDefinitionProcessorTest {
             JavaFileObject file = forResource("definition/TestFallbackNonInstantiable.java");
             Compilation compilation = compile(file);
 
-            assertThat(compilation)
-                    .has(failed());
+            assertThat(compilation).has(failed());
 
             assertThat(compilation)
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .hasSize(1)
                     .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                    .containsOnly(
-                            tuple("Don't know how to instantiate 'definition.TestFallbackNonInstantiable.SomeFallback'", file, 9L)
-                    );
+                    .containsOnly(tuple(
+                            "Don't know how to instantiate 'definition.TestFallbackNonInstantiable.SomeFallback'",
+                            file,
+                            9L));
         }
 
         @Test
@@ -753,16 +760,16 @@ public class ServiceDefinitionProcessorTest {
             JavaFileObject file = forResource("definition/TestFallbackNonAssignable.java");
             Compilation compilation = compile(file);
 
-            assertThat(compilation)
-                    .has(failed());
+            assertThat(compilation).has(failed());
 
             assertThat(compilation)
                     .extracting(Compilation::errors, DIAGNOSTICS)
                     .hasSize(1)
                     .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                    .containsOnly(
-                            tuple("Fallback 'java.lang.String' doesn't extend nor implement service 'definition.TestFallbackNonAssignable.HelloService'", file, 8L)
-                    );
+                    .containsOnly(tuple(
+                            "Fallback 'java.lang.String' doesn't extend nor implement service 'definition.TestFallbackNonAssignable.HelloService'",
+                            file,
+                            8L));
         }
 
         @Test
@@ -770,16 +777,13 @@ public class ServiceDefinitionProcessorTest {
             JavaFileObject file = forResource("definition/TestFallbackMissing.java");
             Compilation compilation = compile(file);
 
-            assertThat(compilation)
-                    .has(succeeded());
+            assertThat(compilation).has(succeeded());
 
             assertThat(compilation)
                     .extracting(Compilation::warnings, DIAGNOSTICS)
                     .hasSize(1)
                     .extracting(Compilations::getDefaultMessage, Diagnostic::getSource, Diagnostic::getLineNumber)
-                    .containsOnly(
-                            tuple("Missing fallback for service 'definition.TestFallbackMissing'", file, 7L)
-                    );
+                    .containsOnly(tuple("Missing fallback for service 'definition.TestFallbackMissing'", file, 7L));
 
             assertThat(compilation)
                     .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
@@ -792,8 +796,7 @@ public class ServiceDefinitionProcessorTest {
             JavaFileObject file = forResource("definition/TestFallbackSuppressWarning.java");
             Compilation compilation = compile(file);
 
-            assertThat(compilation)
-                    .has(succeededWithoutWarnings());
+            assertThat(compilation).has(succeededWithoutWarnings());
 
             assertThat(compilation)
                     .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)

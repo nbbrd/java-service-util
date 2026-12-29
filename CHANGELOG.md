@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix invalid Java generated for escaped `@ServiceId` patterns [#665](https://github.com/nbbrd/java-service-util/issues/665)
+
 ## [2.1.0] - 2026-04-17
 
 This release reduces boilerplate by enabling service identification, automatic delegate generation from enums/fields/methods, and flexible batch method signatures.
