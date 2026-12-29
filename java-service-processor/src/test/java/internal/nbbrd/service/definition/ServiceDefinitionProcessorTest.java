@@ -74,6 +74,63 @@ public class ServiceDefinitionProcessorTest {
     }
 
     @Test
+    public void testMixedTopLevelAndNestedDefinitions() {
+        JavaFileObject file = JavaFileObjects.forSourceLines(
+                "definition.MixedDefinitions",
+                "package definition;",
+                "import nbbrd.service.ServiceDefinition;",
+                "@ServiceDefinition",
+                "public interface MixedDefinitions {",
+                "    @ServiceDefinition",
+                "    interface Nested {",
+                "    }",
+                "}");
+
+        assertThat(compile(file))
+                .has(succeededWithoutWarnings())
+                .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
+                .singleElement()
+                .has(sourceFileNamed("definition", "MixedDefinitionsLoader.java"))
+                .extracting(Compilations::contentsAsUtf8String, STRING)
+                .contains(
+                        "public static Optional<MixedDefinitions> load()",
+                        "public static final class Nested {",
+                        "public static Optional<MixedDefinitions.Nested> load()");
+    }
+
+    @Test
+    public void testDeepNestedDefinitionsWithSameSimpleName() {
+        JavaFileObject file = JavaFileObjects.forSourceLines(
+                "definition.DeepDefinitions",
+                "package definition;",
+                "import nbbrd.service.ServiceDefinition;",
+                "public class DeepDefinitions {",
+                "    public static class A {",
+                "        @ServiceDefinition",
+                "        public interface Inner {",
+                "        }",
+                "    }",
+                "    public static class B {",
+                "        @ServiceDefinition",
+                "        public interface Inner {",
+                "        }",
+                "    }",
+                "}");
+
+        assertThat(compile(file))
+                .has(succeededWithoutWarnings())
+                .extracting(Compilation::generatedSourceFiles, JAVA_FILE_OBJECTS)
+                .singleElement()
+                .has(sourceFileNamed("definition", "DeepDefinitionsLoader.java"))
+                .extracting(Compilations::contentsAsUtf8String, STRING)
+                .contains(
+                        "public static final class A {",
+                        "public static final class B {",
+                        "public static Optional<DeepDefinitions.A.Inner> load()",
+                        "public static Optional<DeepDefinitions.B.Inner> load()");
+    }
+
+    @Test
     public void testMultiRoundProcessing() {
         JavaFileObject file = forResource("definition/TestMultiRoundProcessing.java");
 

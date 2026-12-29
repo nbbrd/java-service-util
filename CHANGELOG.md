@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fix invalid Java generated for escaped `@ServiceId` patterns [#665](https://github.com/nbbrd/java-service-util/issues/665)
+- Fix duplicate or misplaced loaders for nested service definitions [#666](https://github.com/nbbrd/java-service-util/issues/666)
 
 ## [2.1.0] - 2026-04-17
 

@@ -16,12 +16,18 @@
  */
 package internal.nbbrd.service.definition;
 
+import static java.util.stream.Collectors.*;
+
 import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.JavaFile;
 import com.squareup.javapoet.TypeSpec;
 import internal.nbbrd.service.ProcessorUtil;
 import internal.nbbrd.service.Unreachable;
-
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.Processor;
 import javax.annotation.processing.RoundEnvironment;
@@ -29,21 +35,17 @@ import javax.annotation.processing.SupportedAnnotationTypes;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-import static java.util.stream.Collectors.*;
+import javax.tools.Diagnostic;
 
 /**
  * @author Philippe Charles
  */
 @org.openide.util.lookup.ServiceProvider(service = Processor.class)
 @SupportedAnnotationTypes({
-        "nbbrd.service.ServiceDefinition",
-        "nbbrd.service.ServiceFilter",
-        "nbbrd.service.ServiceSorter",
-        "nbbrd.service.ServiceId"
+    "nbbrd.service.ServiceDefinition",
+    "nbbrd.service.ServiceFilter",
+    "nbbrd.service.ServiceSorter",
+    "nbbrd.service.ServiceId"
 })
 public final class ServiceDefinitionProcessor extends AbstractProcessor {
 
@@ -54,9 +56,9 @@ public final class ServiceDefinitionProcessor extends AbstractProcessor {
 
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
-//        if (roundEnv.processingOver()) {
-//            return false;
-//        }
+        //        if (roundEnv.processingOver()) {
+        //            return false;
+        //        }
         ServiceDefinitionCollector collector = new ServiceDefinitionCollector(processingEnv);
         ServiceDefinitionChecker checker = new ServiceDefinitionChecker(processingEnv);
 
@@ -66,103 +68,91 @@ public final class ServiceDefinitionProcessor extends AbstractProcessor {
             checker.checkModuleInfo(data.getDefinitions());
         }
 
-        Map<ClassName, List<LoadDefinition>> definitionsByTopLevel = data.getDefinitions()
-                .stream()
+        Map<ClassName, List<LoadDefinition>> definitionsByTopLevel = data.getDefinitions().stream()
                 .filter(checker::checkDefinition)
                 .collect(groupingBy(definition -> definition.getServiceType().topLevelClassName()));
 
-        Map<ClassName, List<LoadFilter>> filtersByService = data.getFilters()
-                .stream()
+        Map<ClassName, List<LoadFilter>> filtersByService = data.getFilters().stream()
                 .filter(checker::checkFilter)
-                .collect(groupingBy(filter -> filter.getServiceType().map(ClassName::get).orElseThrow(Unreachable::new)));
+                .collect(groupingBy(
+                        filter -> filter.getServiceType().map(ClassName::get).orElseThrow(Unreachable::new)));
 
-        Map<ClassName, List<LoadSorter>> sortersByService = data.getSorters()
-                .stream()
+        Map<ClassName, List<LoadSorter>> sortersByService = data.getSorters().stream()
                 .filter(checker::checkSorter)
-                .collect(groupingBy(sorter -> sorter.getServiceType().map(ClassName::get).orElseThrow(Unreachable::new)));
+                .collect(groupingBy(
+                        sorter -> sorter.getServiceType().map(ClassName::get).orElseThrow(Unreachable::new)));
 
-        Map<ClassName, List<LoadId>> idsByService = data.getIds()
-                .stream()
+        Map<ClassName, List<LoadId>> idsByService = data.getIds().stream()
                 .filter(checker::checkId)
-                .collect(groupingBy(sorter -> sorter.getServiceType().map(ClassName::get).orElseThrow(Unreachable::new)));
+                .collect(groupingBy(
+                        sorter -> sorter.getServiceType().map(ClassName::get).orElseThrow(Unreachable::new)));
 
         checker.checkIds(idsByService);
 
-        definitionsByTopLevel.forEach((topLevel, definitions) -> generate(topLevel, ServiceDefinitionGenerator.allOf(definitions, filtersByService, sortersByService, idsByService)));
+        definitionsByTopLevel
+                .values()
+                .forEach(definitions -> generate(ServiceDefinitionGenerator.allOf(
+                        definitions, filtersByService, sortersByService, idsByService)));
 
         return true;
     }
 
-    private void generate(ClassName topLevel, List<ServiceDefinitionGenerator> generators) {
-        if (isNotNested(topLevel, generators)) {
-            generateNotNested(generators.get(0));
-        } else {
-            generateNested(topLevel, generators);
-        }
-    }
-
-    private boolean isNotNested(ClassName topLevel, List<ServiceDefinitionGenerator> generators) {
-        return generators.size() == 1 && topLevel.equals(generators.get(0).getDefinition().getServiceType());
-    }
-
-    private void generateNotNested(ServiceDefinitionGenerator generator) {
-        generateNotNestedLoader(generator);
-    }
-
-    private void generateNotNestedLoader(ServiceDefinitionGenerator generator) {
-        String loaderPackage = generator.getDefinition().resolveLoaderName().packageName();
-        TypeSpec loaderClass = generator.generateLoader(false);
-        writeFile(loaderPackage, loaderClass);
-    }
-
-    private void generateNested(ClassName topLevel, List<ServiceDefinitionGenerator> generators) {
-        // Group by the resolved loader name (which may include nesting)
-        Map<ClassName, List<ServiceDefinitionGenerator>> generatorsByLoaderName = generators.stream()
-                .collect(groupingBy(g -> g.getDefinition().resolveLoaderName()));
-
-        // Group by top-level loader class name to handle nesting
-        Map<ClassName, List<Map.Entry<ClassName, List<ServiceDefinitionGenerator>>>> loadersByTopLevel = generatorsByLoaderName.entrySet().stream()
-                .collect(groupingBy(entry -> entry.getKey().topLevelClassName()));
-
-        loadersByTopLevel.forEach((loaderTopLevel, entries) -> {
-            // If there's only one entry and it's not nested, generate standalone
-            if (entries.size() == 1) {
-                Map.Entry<ClassName, List<ServiceDefinitionGenerator>> singleEntry = entries.get(0);
-                ClassName fullName = singleEntry.getKey();
-                List<ServiceDefinitionGenerator> gens = singleEntry.getValue();
-
-                // Generate standalone only if there's a single service with a non-nested custom name
-                if (fullName.equals(loaderTopLevel) && gens.size() == 1) {
-                    // Not nested and only one service - generate standalone loader
-                    generateNotNestedLoader(gens.get(0));
-                } else {
-                    // Either nested or multiple services with same name - generate grouped loader
-                    generateGroupedLoader(loaderTopLevel, gens);
+    private void generate(List<ServiceDefinitionGenerator> generators) {
+        Map<ClassName, List<ServiceDefinitionGenerator>> loaders = new LinkedHashMap<>();
+        for (ServiceDefinitionGenerator generator : generators) {
+            ClassName loaderName = generator.getDefinition().resolveLoaderName();
+            List<String> names = loaderName.simpleNames();
+            ClassName current = loaderName.topLevelClassName();
+            for (int i = 0; i < names.size(); i++) {
+                if (i > 0) {
+                    current = current.nestedClass(names.get(i));
                 }
-            } else {
-                // Multiple entries - all must be nested, generate grouped loader
-                List<ServiceDefinitionGenerator> allGens = entries.stream()
-                        .flatMap(entry -> entry.getValue().stream())
-                        .collect(toList());
-                generateGroupedLoader(loaderTopLevel, allGens);
+                loaders.computeIfAbsent(current, key -> new ArrayList<>());
             }
-        });
+            loaders.get(loaderName).add(generator);
+        }
+
+        loaders.keySet().stream()
+                .filter(name -> name.equals(name.topLevelClassName()))
+                .forEach(root -> writeFile(root.packageName(), generateLoader(root, loaders)));
     }
 
-    private void generateGroupedLoader(ClassName loaderName, List<ServiceDefinitionGenerator> generators) {
-        List<TypeSpec> nestedLoaders = generators.stream()
-                .map(generator -> generator.generateLoader(true))
-                .collect(toList());
+    private TypeSpec generateLoader(ClassName loaderName, Map<ClassName, List<ServiceDefinitionGenerator>> loaders) {
+        List<ServiceDefinitionGenerator> generators = loaders.get(loaderName);
+        boolean nested = !loaderName.equals(loaderName.topLevelClassName());
+        TypeSpec.Builder result;
+        if (generators == null || generators.isEmpty()) {
+            result = TypeSpec.classBuilder(loaderName.simpleName()).addModifiers(Modifier.PUBLIC, Modifier.FINAL);
+            if (nested) {
+                result.addModifiers(Modifier.STATIC);
+            }
+        } else {
+            if (generators.size() > 1) {
+                processingEnv
+                        .getMessager()
+                        .printMessage(
+                                Diagnostic.Kind.ERROR, "Multiple service definitions use loader name " + loaderName);
+            }
+            result = generators.get(0).generateLoader(nested).toBuilder();
+        }
+        loaders.keySet().stream()
+                .filter(candidate -> isDirectChild(candidate, loaderName))
+                .forEach(candidate -> result.addType(generateLoader(candidate, loaders)));
+        return result.build();
+    }
 
-        TypeSpec loaderClass = TypeSpec.classBuilder(loaderName.simpleName())
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addTypes(nestedLoaders)
-                .build();
-
-        writeFile(loaderName.packageName(), loaderClass);
+    private boolean isDirectChild(ClassName candidate, ClassName parent) {
+        if (!candidate.topLevelClassName().equals(parent.topLevelClassName())) {
+            return false;
+        }
+        List<String> candidateNames = candidate.simpleNames();
+        List<String> parentNames = parent.simpleNames();
+        return candidateNames.size() == parentNames.size() + 1
+                && candidateNames.subList(0, parentNames.size()).equals(parentNames);
     }
 
     private void writeFile(String loaderPackage, TypeSpec loaderClass) {
-        ProcessorUtil.write(processingEnv, JavaFile.builder(loaderPackage, loaderClass).build());
+        ProcessorUtil.write(
+                processingEnv, JavaFile.builder(loaderPackage, loaderClass).build());
     }
 }

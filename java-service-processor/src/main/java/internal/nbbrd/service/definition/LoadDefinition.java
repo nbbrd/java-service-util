@@ -18,12 +18,12 @@ package internal.nbbrd.service.definition;
 
 import com.github.mustachejava.DefaultMustacheFactory;
 import com.squareup.javapoet.ClassName;
-import lombok.NonNull;
-import nbbrd.service.Quantifier;
-
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.util.List;
 import java.util.Optional;
+import lombok.NonNull;
+import nbbrd.service.Quantifier;
 
 /**
  * @author Philippe Charles
@@ -33,20 +33,15 @@ import java.util.Optional;
 @lombok.Builder
 class LoadDefinition {
 
-    @lombok.NonNull
-    Quantifier quantifier;
+    @lombok.NonNull Quantifier quantifier;
 
-    @lombok.NonNull
-    ClassName serviceType;
+    @lombok.NonNull ClassName serviceType;
 
-    @lombok.NonNull
-    Optional<TypeInstantiator> fallback;
+    @lombok.NonNull Optional<TypeInstantiator> fallback;
 
-    @lombok.NonNull
-    String loaderName;
+    @lombok.NonNull String loaderName;
 
-    @lombok.NonNull
-    Optional<BatchDefinition> batch;
+    @lombok.NonNull Optional<BatchDefinition> batch;
 
     public @NonNull ClassName resolveLoaderName() {
         return resolveName(loaderName, serviceType, "Loader");
@@ -70,14 +65,13 @@ class LoadDefinition {
         ClassName top = serviceType.topLevelClassName();
         if (!top.equals(serviceType) && usesTopLevelTemplate(classNameString)) {
             // Service is nested and template uses top-level class name - make the loader name nested too
-            return parsed.topLevelClassName().nestedClass(serviceType.simpleName());
+            return nest(parsed.topLevelClassName(), serviceType);
         }
         return parsed;
     }
 
     private static boolean usesTopLevelTemplate(String classNameString) {
-        return classNameString.contains("{{topLevelClassName}}")
-                || classNameString.contains("{{topLevelSimpleName}}");
+        return classNameString.contains("{{topLevelClassName}}") || classNameString.contains("{{topLevelSimpleName}}");
     }
 
     private static ClassName generateName(ClassName serviceType, String defaultSuffix) {
@@ -86,7 +80,16 @@ class LoadDefinition {
         if (top.equals(serviceType)) {
             return topLoader;
         }
-        return topLoader.nestedClass(serviceType.simpleName());
+        return nest(topLoader, serviceType);
+    }
+
+    private static ClassName nest(ClassName topLoader, ClassName serviceType) {
+        ClassName result = topLoader;
+        List<String> simpleNames = serviceType.simpleNames();
+        for (int i = 1; i < simpleNames.size(); i++) {
+            result = result.nestedClass(simpleNames.get(i));
+        }
+        return result;
     }
 
     public static final String NO_NAME = "";
